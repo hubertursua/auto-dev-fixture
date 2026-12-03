@@ -138,4 +138,23 @@ describe('payout service', () => {
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
   });
+
+  it('refuses a payout over the balance with the requested amount before the available one', () => {
+    const result = payouts.request('w1', 10_001);
+    expect(result).toMatchObject({
+      ok: false,
+      error: { message: 'wallet w1 cannot cover 10001: only 10000 available' },
+    });
+  });
+
+  it('still reports the code and numeric amounts for a refused payout and creates nothing', () => {
+    expect(payouts.request('w1', 10_001)).toMatchObject({
+      ok: false,
+      error: { code: 'INSUFFICIENT_FUNDS', available: 10_000, requested: 10_001 },
+    });
+    expect(payouts.listOpen()).toEqual([]);
+    expect(payouts.get('po_1')).toBeUndefined();
+    expect(ledger.entries()).toHaveLength(0);
+    expect(balance()).toBe(10_000);
+  });
 });
