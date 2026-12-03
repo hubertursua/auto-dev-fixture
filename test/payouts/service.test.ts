@@ -72,7 +72,12 @@ describe('payout service', () => {
   it('passes wallet errors through without creating a payout', () => {
     expect(payouts.request('w1', 10_001)).toMatchObject({
       ok: false,
-      error: { code: 'INSUFFICIENT_FUNDS' },
+      error: {
+        code: 'INSUFFICIENT_FUNDS',
+        message: 'wallet w1 cannot cover 10001: only 10000 available',
+        available: 10_000,
+        requested: 10_001,
+      },
     });
     expect(payouts.request('missing', 500)).toMatchObject({
       ok: false,

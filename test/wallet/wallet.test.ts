@@ -76,7 +76,7 @@ describe('wallet store', () => {
         ok: false,
         error: {
           code: 'INSUFFICIENT_FUNDS',
-          message: 'wallet w1 has 1000 available, 1001 requested',
+          message: 'wallet w1 cannot cover 1001: only 1000 available',
           available: 1_000,
           requested: 1_001,
         },
