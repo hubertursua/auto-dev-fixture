@@ -16,7 +16,9 @@ does no I/O; callers own persistence and transport.
   (`ALLOWED_CATEGORIES`, `listAllowedCategories(context)`).
   `createRecords` creates a batch all-or-nothing.
 - **Wallets** hold an available balance. `withdraw` returns
-  `INSUFFICIENT_FUNDS` rather than going negative.
+  `INSUFFICIENT_FUNDS` rather than going negative. `deposit` returns
+  `BELOW_MINIMUM_DEPOSIT` for an amount below `minDepositAmount` (default 1);
+  `refund`, used when a payout is cancelled, is exempt from that minimum.
 - **Ledger** entries are append-only credits and debits; balances are derived
   from the entries.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
