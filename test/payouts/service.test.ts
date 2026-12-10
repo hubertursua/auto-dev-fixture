@@ -121,6 +121,19 @@ describe('payout service', () => {
     expect(ledger.entries()).toHaveLength(0);
   });
 
+  it('does not cancel a paid payout or refund it', () => {
+    const id = requested(2_000);
+    payouts.approve(id);
+    payouts.startProcessing(id);
+    payouts.markPaid(id);
+    expect(payouts.cancel(id)).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_TRANSITION', from: 'paid', to: 'cancelled' },
+    });
+    expect(payouts.get(id)?.status).toBe('paid');
+    expect(balance()).toBe(8_000);
+  });
+
   it('reports an unknown payout', () => {
     expect(payouts.approve('po_404')).toMatchObject({
       ok: false,
