@@ -102,6 +102,20 @@ describe('payout service', () => {
     expect(ledger.entries()).toHaveLength(0);
   });
 
+  it('returns funds below the deposit minimum when cancelled', () => {
+    const strictWallets = createWalletStore({ config: withOverrides({ minDepositAmount: 500 }) });
+    strictWallets.open('w1');
+    strictWallets.deposit('w1', 1_000);
+    const service = createPayoutService({ wallets: strictWallets, ledger, clock });
+    const payout = service.request('w1', 200);
+    if (!payout.ok) throw new Error(payout.error.message);
+    expect(service.cancel(payout.value.id)).toMatchObject({
+      ok: true,
+      value: { status: 'cancelled' },
+    });
+    expect(strictWallets.get('w1')).toMatchObject({ value: { balance: 1_000 } });
+  });
+
   it('keeps funds reserved through a failure and retry', () => {
     const id = requested(1_000);
     payouts.approve(id);
