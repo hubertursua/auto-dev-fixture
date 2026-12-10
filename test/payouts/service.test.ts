@@ -39,6 +39,7 @@ describe('payout service', () => {
         id: 'po_1',
         walletId: 'w1',
         amount: 4_000,
+        fee: 0,
         status: 'pending',
         requestedAt,
         updatedAt: requestedAt,
@@ -125,6 +126,105 @@ describe('payout service', () => {
     expect(payouts.approve('po_404')).toMatchObject({
       ok: false,
       error: { code: 'PAYOUT_NOT_FOUND', payoutId: 'po_404' },
+    });
+  });
+
+  it('posts a single debit when there is no fee', () => {
+    const id = requested(2_500);
+    payouts.approve(id);
+    payouts.startProcessing(id);
+    payouts.markPaid(id);
+    expect(ledger.entries('w1')).toHaveLength(1);
+    expect(ledger.balance('w1')).toBe(-2_500);
+  });
+
+  describe('with a payout fee', () => {
+    let feeing: PayoutService;
+
+    const requestedWithFee = (amount: number): string => {
+      const result = feeing.request('w1', amount);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value.id;
+    };
+
+    beforeEach(() => {
+      feeing = createPayoutService({
+        wallets,
+        ledger,
+        clock,
+        config: withOverrides({ payoutFee: 50 }),
+      });
+    });
+
+    it('reserves the amount plus the fee and records the fee', () => {
+      expect(feeing.request('w1', 4_000)).toMatchObject({
+        ok: true,
+        value: { amount: 4_000, fee: 50, status: 'pending' },
+      });
+      expect(balance()).toBe(5_950);
+      expect(ledger.entries()).toHaveLength(0);
+    });
+
+    it('fails with the amount plus fee requested and reserves nothing when short', () => {
+      wallets.withdraw('w1', 10_000 - 4_049);
+      expect(feeing.request('w1', 4_000)).toMatchObject({
+        ok: false,
+        error: { code: 'INSUFFICIENT_FUNDS', available: 4_049, requested: 4_050 },
+      });
+      expect(balance()).toBe(4_049);
+      expect(feeing.listOpen()).toEqual([]);
+    });
+
+    it('accepts exactly the amount plus the fee', () => {
+      wallets.withdraw('w1', 10_000 - 4_050);
+      expect(feeing.request('w1', 4_000).ok).toBe(true);
+      expect(balance()).toBe(0);
+    });
+
+    it('applies the minimum to the amount alone', () => {
+      expect(feeing.request('w1', 100)).toMatchObject({
+        ok: true,
+        value: { amount: 100, fee: 50 },
+      });
+      expect(feeing.request('w1', 99)).toMatchObject({
+        ok: false,
+        error: { code: 'BELOW_MINIMUM_PAYOUT', minimum: 100, requested: 99 },
+      });
+    });
+
+    it('keeps the fee through status changes', () => {
+      const id = requestedWithFee(1_000);
+      expect(feeing.approve(id)).toMatchObject({ ok: true, value: { fee: 50 } });
+      expect(feeing.startProcessing(id)).toMatchObject({ ok: true, value: { fee: 50 } });
+      expect(feeing.markFailed(id)).toMatchObject({ ok: true, value: { fee: 50 } });
+      expect(feeing.retry(id)).toMatchObject({ ok: true, value: { fee: 50 } });
+      expect(feeing.cancel(id)).toMatchObject({ ok: true, value: { fee: 50 } });
+      const paid = requestedWithFee(1_000);
+      feeing.approve(paid);
+      feeing.startProcessing(paid);
+      expect(feeing.markPaid(paid)).toMatchObject({ ok: true, value: { status: 'paid', fee: 50 } });
+    });
+
+    it('posts the payout debit and a separate fee debit once paid', () => {
+      const id = requestedWithFee(2_500);
+      feeing.approve(id);
+      feeing.startProcessing(id);
+      expect(ledger.entries()).toHaveLength(0);
+      feeing.markPaid(id);
+      expect(ledger.entries('w1')).toMatchObject([
+        { direction: 'debit', amount: 2_500, description: `payout ${id}` },
+        { direction: 'debit', amount: 50, description: `payout ${id} fee` },
+      ]);
+      expect(ledger.balance('w1')).toBe(-2_550);
+      expect(balance()).toBe(7_450);
+    });
+
+    it('returns the amount plus the fee when cancelled', () => {
+      const id = requestedWithFee(3_000);
+      expect(balance()).toBe(6_950);
+      feeing.cancel(id);
+      expect(balance()).toBe(10_000);
+      expect(ledger.entries()).toHaveLength(0);
     });
   });
 

@@ -13,6 +13,7 @@ const payout = (status: PayoutStatus): Payout => ({
   id: 'po_1',
   walletId: 'w1',
   amount: 5_000,
+  fee: 0,
   status,
   requestedAt: at,
   updatedAt: at,
