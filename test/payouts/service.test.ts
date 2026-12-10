@@ -39,6 +39,7 @@ describe('payout service', () => {
         id: 'po_1',
         walletId: 'w1',
         amount: 4_000,
+        fee: 0,
         status: 'pending',
         requestedAt,
         updatedAt: requestedAt,
@@ -150,5 +151,95 @@ describe('payout service', () => {
     payouts.markPaid(paid);
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
+  });
+
+  describe('with a payout fee', () => {
+    let feeing: PayoutService;
+
+    const requestedWithFee = (amount: number): string => {
+      const result = feeing.request('w1', amount);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value.id;
+    };
+
+    beforeEach(() => {
+      feeing = createPayoutService({
+        wallets,
+        ledger,
+        clock,
+        config: withOverrides({ payoutFee: 150 }),
+      });
+    });
+
+    it('reserves the amount plus the fee and records the fee', () => {
+      expect(feeing.request('w1', 4_000)).toMatchObject({
+        ok: true,
+        value: { amount: 4_000, fee: 150, status: 'pending' },
+      });
+      expect(balance()).toBe(10_000 - 4_150);
+    });
+
+    it('applies the minimum to the amount alone', () => {
+      expect(feeing.request('w1', 99)).toMatchObject({
+        ok: false,
+        error: { code: 'BELOW_MINIMUM_PAYOUT', minimum: 100, requested: 99 },
+      });
+      expect(feeing.request('w1', 100)).toMatchObject({ ok: true, value: { fee: 150 } });
+    });
+
+    it('fails with the amount plus fee requested and reserves nothing when short', () => {
+      expect(feeing.request('w1', 9_900)).toMatchObject({
+        ok: false,
+        error: { code: 'INSUFFICIENT_FUNDS', available: 10_000, requested: 10_050 },
+      });
+      expect(balance()).toBe(10_000);
+      expect(feeing.listOpen()).toEqual([]);
+      expect(feeing.request('w1', 9_850).ok).toBe(true);
+      expect(balance()).toBe(0);
+    });
+
+    it('keeps the fee through status changes', () => {
+      const id = requestedWithFee(1_000);
+      feeing.approve(id);
+      feeing.startProcessing(id);
+      expect(feeing.markFailed(id)).toMatchObject({ ok: true, value: { fee: 150 } });
+      expect(feeing.retry(id)).toMatchObject({ ok: true, value: { fee: 150 } });
+      expect(feeing.get(id)?.fee).toBe(150);
+      expect(balance()).toBe(10_000 - 1_150);
+    });
+
+    it('posts the payout and fee debits only once paid', () => {
+      const id = requestedWithFee(2_500);
+      feeing.approve(id);
+      feeing.startProcessing(id);
+      expect(ledger.entries()).toHaveLength(0);
+      expect(feeing.markPaid(id)).toMatchObject({ ok: true, value: { status: 'paid', fee: 150 } });
+      expect(ledger.entries('w1')).toMatchObject([
+        { direction: 'debit', amount: 2_500, description: `payout ${id}` },
+        { direction: 'debit', amount: 150, description: `payout ${id} fee` },
+      ]);
+      expect(ledger.balance('w1')).toBe(-2_650);
+      expect(balance()).toBe(10_000 - 2_650);
+    });
+
+    it('returns the amount plus the fee when cancelled', () => {
+      const id = requestedWithFee(3_000);
+      feeing.approve(id);
+      expect(feeing.cancel(id)).toMatchObject({
+        ok: true,
+        value: { status: 'cancelled', fee: 150 },
+      });
+      expect(balance()).toBe(10_000);
+      expect(ledger.entries()).toHaveLength(0);
+    });
+  });
+
+  it('posts no fee entry when the fee is 0', () => {
+    const id = requested(2_500);
+    payouts.approve(id);
+    payouts.startProcessing(id);
+    payouts.markPaid(id);
+    expect(ledger.entries('w1')).toHaveLength(1);
+    expect(ledger.balance('w1')).toBe(-2_500);
   });
 });

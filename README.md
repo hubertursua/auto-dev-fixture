@@ -19,8 +19,11 @@ does no I/O; callers own persistence and transport.
   `INSUFFICIENT_FUNDS` rather than going negative.
 - **Ledger** entries are append-only credits and debits; balances are derived
   from the entries.
-- **Payouts** move money out of a wallet. Requesting one reserves the amount;
-  cancelling returns it; paying records a debit in the ledger.
+- **Payouts** move money out of a wallet. Requesting one reserves the amount
+  plus the configured flat `payoutFee` (default 0), which is stored on the
+  payout as `fee`; the minimum payout applies to the amount alone. Cancelling
+  returns amount + fee; paying records a debit for the amount and, when the fee
+  is non-zero, a separate debit for the fee in the ledger.
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |
