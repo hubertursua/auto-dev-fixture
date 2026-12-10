@@ -69,6 +69,72 @@ describe('payout service', () => {
     expect(strict.request('w1', 1_000).ok).toBe(true);
   });
 
+  it('accepts the maximum amount and rejects one unit more without reserving funds', () => {
+    wallets.deposit('w1', 1_000_000);
+    expect(payouts.request('w1', 1_000_001)).toEqual({
+      ok: false,
+      error: {
+        code: 'ABOVE_MAXIMUM_PAYOUT',
+        message: 'payouts must be at most 1000000, got 1000001',
+        maximum: 1_000_000,
+        requested: 1_000_001,
+      },
+    });
+    expect(payouts.listOpen()).toEqual([]);
+    expect(balance()).toBe(1_010_000);
+    expect(payouts.request('w1', 1_000_000)).toMatchObject({
+      ok: true,
+      value: { amount: 1_000_000, status: 'pending' },
+    });
+    expect(balance()).toBe(10_000);
+  });
+
+  it('uses the configured maximum', () => {
+    const capped = createPayoutService({
+      wallets,
+      ledger,
+      clock,
+      config: withOverrides({ maxPayoutAmount: 5_000 }),
+    });
+    expect(capped.request('w1', 5_001)).toMatchObject({
+      ok: false,
+      error: { code: 'ABOVE_MAXIMUM_PAYOUT', maximum: 5_000, requested: 5_001 },
+    });
+    expect(balance()).toBe(10_000);
+    expect(capped.request('w1', 5_000).ok).toBe(true);
+    expect(balance()).toBe(5_000);
+  });
+
+  it('checks the maximum before looking at the wallet', () => {
+    expect(payouts.request('missing', 1_000_001)).toMatchObject({
+      ok: false,
+      error: { code: 'ABOVE_MAXIMUM_PAYOUT', maximum: 1_000_000, requested: 1_000_001 },
+    });
+    // w1 holds 10_000, so this would otherwise fail with INSUFFICIENT_FUNDS.
+    expect(payouts.request('w1', 2_000_000)).toMatchObject({
+      ok: false,
+      error: { code: 'ABOVE_MAXIMUM_PAYOUT', requested: 2_000_000 },
+    });
+    expect(payouts.listOpen()).toEqual([]);
+    expect(balance()).toBe(10_000);
+  });
+
+  it('still rejects invalid and below-minimum amounts first', () => {
+    expect(payouts.request('w1', 1.5)).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_AMOUNT' },
+    });
+    expect(payouts.request('w1', -2_000_000)).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_AMOUNT' },
+    });
+    expect(payouts.request('w1', 99)).toMatchObject({
+      ok: false,
+      error: { code: 'BELOW_MINIMUM_PAYOUT' },
+    });
+    expect(balance()).toBe(10_000);
+  });
+
   it('passes wallet errors through without creating a payout', () => {
     expect(payouts.request('w1', 10_001)).toMatchObject({
       ok: false,
