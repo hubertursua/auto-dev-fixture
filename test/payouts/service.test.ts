@@ -82,6 +82,78 @@ describe('payout service', () => {
     expect(balance()).toBe(10_000);
   });
 
+  it('accepts the maximum amount and rejects one unit more', () => {
+    wallets.deposit('w1', 1_990_000);
+    const refused = payouts.request('w1', 1_000_001);
+    expect(refused).toMatchObject({
+      ok: false,
+      error: { code: 'ABOVE_MAXIMUM_PAYOUT', maximum: 1_000_000, requested: 1_000_001 },
+    });
+    expect(refused.ok ? '' : refused.error.message).not.toBe('');
+    expect(payouts.request('w1', 1_000_000)).toMatchObject({
+      ok: true,
+      value: { amount: 1_000_000, status: 'pending' },
+    });
+  });
+
+  it('rejects an over-maximum request before looking at the wallet', () => {
+    expect(payouts.request('w1', 1_000_001)).toMatchObject({
+      ok: false,
+      error: { code: 'ABOVE_MAXIMUM_PAYOUT' },
+    });
+    expect(payouts.request('missing', 1_000_001)).toMatchObject({
+      ok: false,
+      error: { code: 'ABOVE_MAXIMUM_PAYOUT' },
+    });
+    expect(balance()).toBe(10_000);
+    expect(payouts.listOpen()).toEqual([]);
+  });
+
+  it('reserves nothing when a funded wallet requests above the maximum', () => {
+    wallets.deposit('w1', 1_990_000);
+    expect(payouts.request('w1', 1_500_000)).toMatchObject({
+      ok: false,
+      error: { code: 'ABOVE_MAXIMUM_PAYOUT', requested: 1_500_000 },
+    });
+    expect(balance()).toBe(2_000_000);
+    expect(payouts.listOpen()).toEqual([]);
+  });
+
+  it('uses the configured maximum', () => {
+    const strict = createPayoutService({
+      wallets,
+      ledger,
+      clock,
+      config: withOverrides({ maxPayoutAmount: 5_000 }),
+    });
+    expect(strict.request('w1', 5_001)).toMatchObject({
+      ok: false,
+      error: { code: 'ABOVE_MAXIMUM_PAYOUT', maximum: 5_000, requested: 5_001 },
+    });
+    expect(strict.request('w1', 5_000).ok).toBe(true);
+
+    wallets.deposit('w1', 1_995_000);
+    const generous = createPayoutService({
+      wallets,
+      ledger,
+      clock,
+      config: withOverrides({ maxPayoutAmount: 2_000_000 }),
+    });
+    expect(generous.request('w1', 1_500_000).ok).toBe(true);
+  });
+
+  it('rejects malformed amounts before the maximum', () => {
+    expect(payouts.request('w1', Infinity)).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_AMOUNT' },
+    });
+    expect(payouts.request('w1', 1_000_000.5)).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_AMOUNT' },
+    });
+    expect(balance()).toBe(10_000);
+  });
+
   it('records a debit in the ledger once paid', () => {
     const id = requested(2_500);
     payouts.approve(id);
