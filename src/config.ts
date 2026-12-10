@@ -6,12 +6,15 @@ export interface Config {
   readonly maxPageSize: number;
   /** Smallest payout amount, in minor units, that can be requested. */
   readonly minPayoutAmount: number;
+  /** Flat fee, in minor units, charged on every payout. A non-negative integer. */
+  readonly payoutFee: number;
 }
 
 export const defaultConfig: Config = Object.freeze({
   defaultPageSize: 20,
   maxPageSize: 100,
   minPayoutAmount: 100,
+  payoutFee: 0,
 });
 
 /** Returns the defaults with `overrides` applied. Neither input is modified. */

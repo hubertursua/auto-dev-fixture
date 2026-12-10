@@ -22,17 +22,20 @@ export type RequestPayoutError =
 export type UpdatePayoutError = PayoutNotFoundError | InvalidTransitionError;
 
 export interface PayoutService {
-  /** Reserves `amount` from the wallet and creates a pending payout. */
+  /**
+   * Reserves `amount` plus the configured `payoutFee` from the wallet and creates a pending
+   * payout. The minimum payout applies to `amount` alone.
+   */
   request(walletId: string, amount: number): Result<Payout, RequestPayoutError>;
   approve(payoutId: string): Result<Payout, UpdatePayoutError>;
   startProcessing(payoutId: string): Result<Payout, UpdatePayoutError>;
-  /** Marks the payout as sent and records it in the ledger. */
+  /** Marks the payout as sent and records it, and its fee if any, as debits in the ledger. */
   markPaid(payoutId: string): Result<Payout, UpdatePayoutError>;
   /** Marks a processing payout as failed. The reserved funds stay held until it is retried or cancelled. */
   markFailed(payoutId: string): Result<Payout, UpdatePayoutError>;
   /** Puts a failed payout back to pending. */
   retry(payoutId: string): Result<Payout, UpdatePayoutError>;
-  /** Cancels the payout and returns the reserved funds to the wallet. */
+  /** Cancels the payout and returns the reserved funds (amount plus fee) to the wallet. */
   cancel(payoutId: string): Result<Payout, UpdatePayoutError>;
   get(payoutId: string): Payout | undefined;
   /** Payouts that have not reached a terminal status, oldest first. */
@@ -50,12 +53,16 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   const { wallets, ledger } = deps;
   const config = deps.config ?? defaultConfig;
   const clock = deps.clock ?? systemClock;
+  const fee = config.payoutFee;
+  if (!Number.isSafeInteger(fee) || fee < 0) {
+    throw new RangeError(`payoutFee must be a non-negative integer, got ${String(fee)}`);
+  }
   const nextId = sequentialIds('po');
   const payouts = new Map<string, Payout>();
 
   const settle = (payout: Payout, to: PayoutStatus): void => {
     if (to === 'cancelled') {
-      const refund = wallets.deposit(payout.walletId, payout.amount);
+      const refund = wallets.deposit(payout.walletId, payout.amount + payout.fee);
       if (!refund.ok) {
         throw new Error(`could not refund payout ${payout.id}: ${refund.error.message}`);
       }
@@ -69,6 +76,19 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       });
       if (!entry.ok) {
         throw new Error(`could not record payout ${payout.id}: ${entry.error.message}`);
+      }
+      if (payout.fee > 0) {
+        const feeEntry = ledger.append({
+          account: payout.walletId,
+          direction: 'debit',
+          amount: payout.fee,
+          description: `payout fee ${payout.id}`,
+        });
+        if (!feeEntry.ok) {
+          throw new Error(
+            `could not record fee for payout ${payout.id}: ${feeEntry.error.message}`,
+          );
+        }
       }
     }
   };
@@ -106,7 +126,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
           requested: valid.value,
         });
       }
-      const reserved = wallets.withdraw(walletId, valid.value);
+      const reserved = wallets.withdraw(walletId, valid.value + fee);
       if (!reserved.ok) {
         return reserved;
       }
@@ -115,6 +135,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
         id: nextId(),
         walletId,
         amount: valid.value,
+        fee,
         status: 'pending',
         requestedAt: now,
         updatedAt: now,

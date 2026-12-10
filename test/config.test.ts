@@ -3,7 +3,17 @@ import { defaultConfig, withOverrides } from '../src/config.js';
 
 describe('config', () => {
   it('has defaults for every setting', () => {
-    expect(defaultConfig).toEqual({ defaultPageSize: 20, maxPageSize: 100, minPayoutAmount: 100 });
+    expect(defaultConfig).toEqual({
+      defaultPageSize: 20,
+      maxPageSize: 100,
+      minPayoutAmount: 100,
+      payoutFee: 0,
+    });
+  });
+
+  it('lets the payout fee be overridden', () => {
+    expect(withOverrides({ payoutFee: 50 }).payoutFee).toBe(50);
+    expect(defaultConfig.payoutFee).toBe(0);
   });
 
   it('applies overrides on top of the defaults', () => {
