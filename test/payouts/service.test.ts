@@ -89,7 +89,9 @@ describe('payout service', () => {
       ok: false,
       error: { code: 'ABOVE_MAXIMUM_PAYOUT', maximum: 1_000_000, requested: 1_000_001 },
     });
-    expect(refused.ok ? '' : refused.error.message).not.toBe('');
+    const message = refused.ok ? '' : refused.error.message;
+    expect(message).toMatch(/\b1000000\b/);
+    expect(message).toMatch(/\b1000001\b/);
     expect(payouts.request('w1', 1_000_000)).toMatchObject({
       ok: true,
       value: { amount: 1_000_000, status: 'pending' },
@@ -126,10 +128,14 @@ describe('payout service', () => {
       clock,
       config: withOverrides({ maxPayoutAmount: 5_000 }),
     });
-    expect(strict.request('w1', 5_001)).toMatchObject({
+    const refused = strict.request('w1', 5_001);
+    expect(refused).toMatchObject({
       ok: false,
       error: { code: 'ABOVE_MAXIMUM_PAYOUT', maximum: 5_000, requested: 5_001 },
     });
+    const message = refused.ok ? '' : refused.error.message;
+    expect(message).toMatch(/\b5000\b/);
+    expect(message).toMatch(/\b5001\b/);
     expect(strict.request('w1', 5_000).ok).toBe(true);
 
     wallets.deposit('w1', 1_995_000);
