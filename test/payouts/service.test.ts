@@ -39,6 +39,7 @@ describe('payout service', () => {
         id: 'po_1',
         walletId: 'w1',
         amount: 4_000,
+        fee: 0,
         status: 'pending',
         requestedAt,
         updatedAt: requestedAt,
@@ -137,5 +138,131 @@ describe('payout service', () => {
     payouts.markPaid(paid);
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
+  });
+
+  it('posts no fee entry when the fee is 0', () => {
+    const id = requested(2_500);
+    payouts.approve(id);
+    payouts.startProcessing(id);
+    payouts.markPaid(id);
+    expect(ledger.entries('w1')).toHaveLength(1);
+    expect(ledger.balance('w1')).toBe(-2_500);
+  });
+
+  describe('with a payout fee', () => {
+    let charging: PayoutService;
+
+    const requestedWithFee = (amount: number): string => {
+      const result = charging.request('w1', amount);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value.id;
+    };
+
+    beforeEach(() => {
+      charging = createPayoutService({
+        wallets,
+        ledger,
+        clock,
+        config: withOverrides({ payoutFee: 50 }),
+      });
+    });
+
+    it('reserves the amount plus the fee and records the fee on the payout', () => {
+      expect(charging.request('w1', 4_000)).toEqual({
+        ok: true,
+        value: {
+          id: 'po_1',
+          walletId: 'w1',
+          amount: 4_000,
+          fee: 50,
+          status: 'pending',
+          requestedAt,
+          updatedAt: requestedAt,
+        },
+      });
+      expect(balance()).toBe(5_950);
+    });
+
+    it('accepts a request that uses the whole balance including the fee', () => {
+      expect(charging.request('w1', 9_950).ok).toBe(true);
+      expect(balance()).toBe(0);
+    });
+
+    it('fails with amount + fee requested and reserves nothing when one unit short', () => {
+      wallets.withdraw('w1', 5_951);
+      expect(balance()).toBe(4_049);
+      expect(charging.request('w1', 4_000)).toMatchObject({
+        ok: false,
+        error: { code: 'INSUFFICIENT_FUNDS', available: 4_049, requested: 4_050 },
+      });
+      expect(balance()).toBe(4_049);
+      expect(charging.listOpen()).toEqual([]);
+    });
+
+    it('applies the minimum to the amount alone', () => {
+      expect(charging.request('w1', 100)).toMatchObject({
+        ok: true,
+        value: { amount: 100, fee: 50 },
+      });
+      expect(charging.request('w1', 99)).toMatchObject({
+        ok: false,
+        error: { code: 'BELOW_MINIMUM_PAYOUT', minimum: 100, requested: 99 },
+      });
+    });
+
+    it('keeps the fee through every status change', () => {
+      const id = requestedWithFee(1_000);
+      const steps = [
+        charging.approve(id),
+        charging.startProcessing(id),
+        charging.markFailed(id),
+        charging.retry(id),
+        charging.approve(id),
+        charging.startProcessing(id),
+        charging.markPaid(id),
+      ];
+      for (const step of steps) {
+        expect(step).toMatchObject({ ok: true, value: { fee: 50 } });
+      }
+      expect(charging.get(id)?.fee).toBe(50);
+      const cancelled = requestedWithFee(1_000);
+      expect(charging.cancel(cancelled)).toMatchObject({
+        ok: true,
+        value: { status: 'cancelled', fee: 50 },
+      });
+    });
+
+    it('posts the payout debit and a separate fee debit only once paid', () => {
+      const id = requestedWithFee(2_500);
+      charging.approve(id);
+      charging.startProcessing(id);
+      expect(ledger.entries()).toHaveLength(0);
+      charging.markPaid(id);
+      expect(ledger.entries('w1')).toMatchObject([
+        { direction: 'debit', amount: 2_500, description: `payout ${id}` },
+        { direction: 'debit', amount: 50, description: `payout fee ${id}` },
+      ]);
+      expect(ledger.balance('w1')).toBe(-2_550);
+      expect(balance()).toBe(7_450);
+    });
+
+    it('returns the amount plus the fee when cancelled', () => {
+      const id = requestedWithFee(3_000);
+      expect(balance()).toBe(6_950);
+      charging.approve(id);
+      charging.cancel(id);
+      expect(balance()).toBe(10_000);
+      expect(ledger.entries()).toHaveLength(0);
+    });
+
+    it('keeps the amount plus the fee reserved through a failure and retry', () => {
+      const id = requestedWithFee(1_000);
+      charging.approve(id);
+      charging.startProcessing(id);
+      charging.markFailed(id);
+      charging.retry(id);
+      expect(balance()).toBe(8_950);
+      expect(ledger.entries()).toHaveLength(0);
+    });
   });
 });
