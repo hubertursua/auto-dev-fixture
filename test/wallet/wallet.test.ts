@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { withOverrides } from '../../src/config.js';
 import { createWalletStore, type WalletStore } from '../../src/wallet/wallet.js';
 
 describe('wallet store', () => {
@@ -41,6 +42,84 @@ describe('wallet store', () => {
 
     it('rejects a deposit into a missing wallet', () => {
       expect(wallets.deposit('nope', 100)).toMatchObject({
+        ok: false,
+        error: { code: 'WALLET_NOT_FOUND' },
+      });
+    });
+  });
+
+  describe('minimum deposit', () => {
+    let strict: WalletStore;
+
+    beforeEach(() => {
+      strict = createWalletStore({ config: withOverrides({ minDepositAmount: 500 }) });
+      strict.open('w1');
+      strict.deposit('w1', 1_000);
+    });
+
+    it('defaults to 1, so any valid amount is accepted', () => {
+      expect(wallets.deposit('w1', 1)).toEqual({ ok: true, value: { id: 'w1', balance: 1 } });
+    });
+
+    it('rejects an amount below the minimum and leaves the balance alone', () => {
+      expect(strict.deposit('w1', 499)).toEqual({
+        ok: false,
+        error: {
+          code: 'BELOW_MINIMUM_DEPOSIT',
+          message: 'deposits must be at least 500, got 499',
+          minimum: 500,
+          requested: 499,
+        },
+      });
+      expect(strict.get('w1')).toMatchObject({ value: { balance: 1_000 } });
+    });
+
+    it('accepts an amount equal to the minimum', () => {
+      expect(strict.deposit('w1', 500)).toEqual({ ok: true, value: { id: 'w1', balance: 1_500 } });
+    });
+
+    it('still reports invalid amounts as INVALID_AMOUNT', () => {
+      expect(strict.deposit('w1', 0)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_AMOUNT' },
+      });
+      expect(strict.deposit('w1', 1.5)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_AMOUNT' },
+      });
+    });
+
+    it('checks the minimum before looking up the wallet', () => {
+      expect(strict.deposit('nope', 10)).toMatchObject({
+        ok: false,
+        error: { code: 'BELOW_MINIMUM_DEPOSIT' },
+      });
+      expect(strict.deposit('nope', 500)).toMatchObject({
+        ok: false,
+        error: { code: 'WALLET_NOT_FOUND' },
+      });
+    });
+
+    it('does not apply to withdrawals', () => {
+      expect(strict.withdraw('w1', 1)).toEqual({ ok: true, value: { id: 'w1', balance: 999 } });
+    });
+
+    it('does not apply to credits', () => {
+      expect(strict.credit('w1', 1)).toEqual({ ok: true, value: { id: 'w1', balance: 1_001 } });
+    });
+  });
+
+  describe('credit', () => {
+    it('adds to the balance', () => {
+      expect(wallets.credit('w1', 250)).toEqual({ ok: true, value: { id: 'w1', balance: 250 } });
+    });
+
+    it('rejects an invalid amount or a missing wallet', () => {
+      expect(wallets.credit('w1', -1)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_AMOUNT' },
+      });
+      expect(wallets.credit('nope', 10)).toMatchObject({
         ok: false,
         error: { code: 'WALLET_NOT_FOUND' },
       });
