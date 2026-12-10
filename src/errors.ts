@@ -48,6 +48,11 @@ export interface BelowMinimumPayoutError extends LibraryError<'BELOW_MINIMUM_PAY
   readonly requested: number;
 }
 
+export interface BelowMinimumDepositError extends LibraryError<'BELOW_MINIMUM_DEPOSIT'> {
+  readonly minimum: number;
+  readonly requested: number;
+}
+
 export interface InvalidTransitionError extends LibraryError<'INVALID_TRANSITION'> {
   readonly from: string;
   readonly to: string;

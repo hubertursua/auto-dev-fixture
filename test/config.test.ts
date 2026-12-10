@@ -3,7 +3,18 @@ import { defaultConfig, withOverrides } from '../src/config.js';
 
 describe('config', () => {
   it('has defaults for every setting', () => {
-    expect(defaultConfig).toEqual({ defaultPageSize: 20, maxPageSize: 100, minPayoutAmount: 100 });
+    expect(defaultConfig).toEqual({
+      defaultPageSize: 20,
+      maxPageSize: 100,
+      minPayoutAmount: 100,
+      minDepositAmount: 1,
+    });
+  });
+
+  it('lets the minimum deposit be overridden', () => {
+    const config = withOverrides({ minDepositAmount: 500 });
+    expect(config.minDepositAmount).toBe(500);
+    expect(defaultConfig.minDepositAmount).toBe(1);
   });
 
   it('applies overrides on top of the defaults', () => {

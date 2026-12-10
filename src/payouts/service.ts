@@ -55,7 +55,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
 
   const settle = (payout: Payout, to: PayoutStatus): void => {
     if (to === 'cancelled') {
-      const refund = wallets.deposit(payout.walletId, payout.amount);
+      const refund = wallets.refund(payout.walletId, payout.amount);
       if (!refund.ok) {
         throw new Error(`could not refund payout ${payout.id}: ${refund.error.message}`);
       }

@@ -1,6 +1,8 @@
+import { defaultConfig, type Config } from '../config.js';
 import {
   err,
   ok,
+  type BelowMinimumDepositError,
   type InsufficientFundsError,
   type InvalidAmountError,
   type Result,
@@ -18,7 +20,16 @@ export interface Wallet {
 export interface WalletStore {
   open(walletId: string): Result<Wallet, WalletExistsError>;
   get(walletId: string): Result<Wallet, WalletNotFoundError>;
+  /** Adds new money to the wallet. Amounts below the configured `minDepositAmount` are rejected. */
   deposit(
+    walletId: string,
+    amount: number,
+  ): Result<Wallet, InvalidAmountError | BelowMinimumDepositError | WalletNotFoundError>;
+  /**
+   * Returns money to the wallet that previously left it (for example a cancelled payout).
+   * Not subject to the deposit minimum.
+   */
+  refund(
     walletId: string,
     amount: number,
   ): Result<Wallet, InvalidAmountError | WalletNotFoundError>;
@@ -28,14 +39,29 @@ export interface WalletStore {
   ): Result<Wallet, InvalidAmountError | WalletNotFoundError | InsufficientFundsError>;
 }
 
+export interface WalletStoreOptions {
+  readonly config?: Config;
+}
+
 function notFound(walletId: string): WalletNotFoundError {
   return { code: 'WALLET_NOT_FOUND', message: `wallet ${walletId} does not exist`, walletId };
 }
 
-export function createWalletStore(): WalletStore {
+export function createWalletStore(options: WalletStoreOptions = {}): WalletStore {
+  const config = options.config ?? defaultConfig;
   const balances = new Map<string, number>();
 
   const snapshot = (id: string, balance: number): Wallet => Object.freeze({ id, balance });
+
+  const credit = (walletId: string, amount: number): Result<Wallet, WalletNotFoundError> => {
+    const balance = balances.get(walletId);
+    if (balance === undefined) {
+      return err(notFound(walletId));
+    }
+    const updated = balance + amount;
+    balances.set(walletId, updated);
+    return ok(snapshot(walletId, updated));
+  };
 
   return {
     open(walletId) {
@@ -60,13 +86,23 @@ export function createWalletStore(): WalletStore {
       if (!valid.ok) {
         return valid;
       }
-      const balance = balances.get(walletId);
-      if (balance === undefined) {
-        return err(notFound(walletId));
+      if (valid.value < config.minDepositAmount) {
+        return err({
+          code: 'BELOW_MINIMUM_DEPOSIT',
+          message: `deposits must be at least ${String(config.minDepositAmount)}, got ${String(valid.value)}`,
+          minimum: config.minDepositAmount,
+          requested: valid.value,
+        });
       }
-      const updated = balance + valid.value;
-      balances.set(walletId, updated);
-      return ok(snapshot(walletId, updated));
+      return credit(walletId, valid.value);
+    },
+
+    refund(walletId, amount) {
+      const valid = validateAmount(amount);
+      if (!valid.ok) {
+        return valid;
+      }
+      return credit(walletId, valid.value);
     },
 
     withdraw(walletId, amount) {

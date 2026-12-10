@@ -6,12 +6,15 @@ export interface Config {
   readonly maxPageSize: number;
   /** Smallest payout amount, in minor units, that can be requested. */
   readonly minPayoutAmount: number;
+  /** Smallest amount, in minor units, that can be deposited into a wallet. */
+  readonly minDepositAmount: number;
 }
 
 export const defaultConfig: Config = Object.freeze({
   defaultPageSize: 20,
   maxPageSize: 100,
   minPayoutAmount: 100,
+  minDepositAmount: 1,
 });
 
 /** Returns the defaults with `overrides` applied. Neither input is modified. */

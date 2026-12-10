@@ -102,6 +102,16 @@ describe('payout service', () => {
     expect(ledger.entries()).toHaveLength(0);
   });
 
+  it('returns the reserved funds on cancel even when they are below the minimum deposit', () => {
+    wallets = createWalletStore({ config: withOverrides({ minDepositAmount: 5_000 }) });
+    wallets.open('w1');
+    wallets.deposit('w1', 10_000);
+    payouts = createPayoutService({ wallets, ledger, clock });
+    const id = requested(200);
+    expect(payouts.cancel(id)).toMatchObject({ ok: true, value: { status: 'cancelled' } });
+    expect(balance()).toBe(10_000);
+  });
+
   it('keeps funds reserved through a failure and retry', () => {
     const id = requested(1_000);
     payouts.approve(id);

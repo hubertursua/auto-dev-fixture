@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { withOverrides } from '../../src/config.js';
 import { createWalletStore, type WalletStore } from '../../src/wallet/wallet.js';
 
 describe('wallet store', () => {
@@ -41,6 +42,82 @@ describe('wallet store', () => {
 
     it('rejects a deposit into a missing wallet', () => {
       expect(wallets.deposit('nope', 100)).toMatchObject({
+        ok: false,
+        error: { code: 'WALLET_NOT_FOUND' },
+      });
+    });
+  });
+
+  describe('minimum deposit', () => {
+    let strict: WalletStore;
+
+    beforeEach(() => {
+      strict = createWalletStore({ config: withOverrides({ minDepositAmount: 500 }) });
+      strict.open('w1');
+    });
+
+    it('accepts any positive amount by default', () => {
+      expect(wallets.deposit('w1', 1)).toEqual({ ok: true, value: { id: 'w1', balance: 1 } });
+    });
+
+    it('accepts exactly the minimum', () => {
+      expect(strict.deposit('w1', 500)).toEqual({ ok: true, value: { id: 'w1', balance: 500 } });
+    });
+
+    it('rejects one unit below the minimum and leaves the balance alone', () => {
+      strict.deposit('w1', 1_000);
+      expect(strict.deposit('w1', 499)).toEqual({
+        ok: false,
+        error: {
+          code: 'BELOW_MINIMUM_DEPOSIT',
+          message: 'deposits must be at least 500, got 499',
+          minimum: 500,
+          requested: 499,
+        },
+      });
+      expect(strict.get('w1')).toMatchObject({ value: { balance: 1_000 } });
+    });
+
+    it('still reports an invalid amount as INVALID_AMOUNT', () => {
+      expect(strict.deposit('w1', 0)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_AMOUNT' },
+      });
+      expect(strict.deposit('w1', 10.5)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_AMOUNT' },
+      });
+    });
+
+    it('checks the minimum before looking up the wallet', () => {
+      expect(strict.deposit('nope', 499)).toMatchObject({
+        ok: false,
+        error: { code: 'BELOW_MINIMUM_DEPOSIT', minimum: 500, requested: 499 },
+      });
+    });
+
+    it('does not apply to withdrawals', () => {
+      strict.deposit('w1', 1_000);
+      expect(strict.withdraw('w1', 1)).toEqual({ ok: true, value: { id: 'w1', balance: 999 } });
+    });
+
+    it('does not apply to refunds', () => {
+      expect(strict.refund('w1', 1)).toEqual({ ok: true, value: { id: 'w1', balance: 1 } });
+    });
+  });
+
+  describe('refund', () => {
+    it('adds to the balance', () => {
+      wallets.deposit('w1', 100);
+      expect(wallets.refund('w1', 50)).toEqual({ ok: true, value: { id: 'w1', balance: 150 } });
+    });
+
+    it('rejects an invalid amount or a missing wallet', () => {
+      expect(wallets.refund('w1', -5)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_AMOUNT' },
+      });
+      expect(wallets.refund('nope', 10)).toMatchObject({
         ok: false,
         error: { code: 'WALLET_NOT_FOUND' },
       });
