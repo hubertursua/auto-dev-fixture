@@ -82,6 +82,25 @@ describe('payout service', () => {
     expect(balance()).toBe(10_000);
   });
 
+  it("returns the wallet's INSUFFICIENT_FUNDS error with the new message", () => {
+    expect(payouts.request('w1', 10_001)).toEqual({
+      ok: false,
+      error: {
+        code: 'INSUFFICIENT_FUNDS',
+        message: 'wallet w1 cannot cover 10001: only 10000 available',
+        available: 10_000,
+        requested: 10_001,
+      },
+    });
+    expect(payouts.listOpen()).toEqual([]);
+    expect(balance()).toBe(10_000);
+    expect(payouts.request('w1', 10_000)).toMatchObject({
+      ok: true,
+      value: { status: 'pending', amount: 10_000 },
+    });
+    expect(balance()).toBe(0);
+  });
+
   it('records a debit in the ledger once paid', () => {
     const id = requested(2_500);
     payouts.approve(id);
