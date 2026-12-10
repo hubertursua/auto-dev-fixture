@@ -16,6 +16,8 @@ export interface Payout {
   readonly walletId: string;
   /** Amount in minor units. */
   readonly amount: number;
+  /** Fee in minor units charged on this payout, on top of `amount`. 0 when none. */
+  readonly fee: number;
   readonly status: PayoutStatus;
   readonly requestedAt: Date;
   readonly updatedAt: Date;

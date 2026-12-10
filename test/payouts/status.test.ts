@@ -13,6 +13,7 @@ const payout = (status: PayoutStatus): Payout => ({
   id: 'po_1',
   walletId: 'w1',
   amount: 5_000,
+  fee: 0,
   status,
   requestedAt: at,
   updatedAt: at,
@@ -66,6 +67,11 @@ describe('payout status', () => {
 
   it('treats paid and cancelled as terminal', () => {
     expect(PAYOUT_STATUSES.filter(isTerminal)).toEqual(['paid', 'cancelled']);
+  });
+
+  it('keeps the fee through a transition', () => {
+    const result = transition({ ...payout('pending'), fee: 250 }, 'approved');
+    expect(result).toMatchObject({ ok: true, value: { status: 'approved', fee: 250 } });
   });
 
   it('does not modify the payout it is given', () => {

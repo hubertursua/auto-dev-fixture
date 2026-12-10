@@ -19,8 +19,11 @@ does no I/O; callers own persistence and transport.
   `INSUFFICIENT_FUNDS` rather than going negative.
 - **Ledger** entries are append-only credits and debits; balances are derived
   from the entries.
-- **Payouts** move money out of a wallet. Requesting one reserves the amount;
-  cancelling returns it; paying records a debit in the ledger.
+- **Payouts** move money out of a wallet. Requesting one reserves the amount
+  plus the flat payout fee (`payoutFee`, 0 by default) and records the fee on
+  the payout; the minimum payout applies to the amount alone. Cancelling
+  returns amount plus fee; paying records a debit for the amount in the ledger,
+  then a separate `payout fee` debit when the fee is above 0.
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |
@@ -38,6 +41,8 @@ does no I/O; callers own persistence and transport.
   (a `Date` or an ISO 8601 string); `expiresAt` must be after `issuedAt`.
 - **Configuration** lives in `src/config.ts`: `defaultConfig` plus
   `withOverrides(partial)`. Stores and services accept a `config` option.
+  `payoutFee` must be a non-negative integer in minor units; the payout service
+  throws a `RangeError` when created with any other value.
 
 Time and ids are injected (`clock` option, sequential ids), so behaviour is
 deterministic in tests.
