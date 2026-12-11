@@ -34,6 +34,10 @@ does no I/O; callers own persistence and transport.
   `paid` and `cancelled` are terminal: once a payout reaches either, its status
   never changes again. Disallowed moves return `INVALID_TRANSITION`.
 
+  `amend(payoutId, amount)` changes the amount of a `pending` or `approved`
+  payout: a raise reserves the difference from the wallet, a reduction returns
+  it. Payouts in any other status return `NOT_AMENDABLE`.
+
 - **Expiry windows** (`validateExpiry`) take an `issuedAt` and an `expiresAt`
   (a `Date` or an ISO 8601 string); `expiresAt` must be after `issuedAt`.
 - **Configuration** lives in `src/config.ts`: `defaultConfig` plus
