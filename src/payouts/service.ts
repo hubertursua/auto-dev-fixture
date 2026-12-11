@@ -38,9 +38,10 @@ export interface PayoutService {
   /** Cancels a payout that hasn't been paid and returns the reserved funds to the wallet. */
   cancel(payoutId: string): Result<Payout, UpdatePayoutError>;
   /**
-   * Records that the bank sent a paid payout back: cancels it, credits the
-   * ledger to reverse the payout's debit and returns the amount to the wallet.
-   * Only a paid payout can be returned, and only once.
+   * Records that the bank sent a paid payout back: credits the ledger to
+   * reverse the payout's debit and returns the amount to the wallet. The
+   * payout itself is left unchanged and stays `paid`. Only a paid payout can
+   * be returned, and only once.
    */
   markReturned(payoutId: string): Result<Payout, ReturnPayoutError>;
   get(payoutId: string): Payout | undefined;
@@ -61,6 +62,8 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   const clock = deps.clock ?? systemClock;
   const nextId = sequentialIds('po');
   const payouts = new Map<string, Payout>();
+  /** Paid payouts the bank has sent back. They stay `paid`; this stops a second refund. */
+  const returned = new Set<string>();
 
   const settle = (payout: Payout, to: PayoutStatus): void => {
     if (to === 'cancelled') {
@@ -141,17 +144,20 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
     retry: (payoutId) => move(payoutId, 'pending'),
     cancel: (payoutId) => move(payoutId, 'cancelled'),
 
-    // Deliberately bypasses the status table: `paid` stays terminal for every
-    // other operation, and this is the one audited way out of it.
+    // The payout stays `paid` (finance reports it as paid). The ledger credit
+    // offsets the original debit, so the wallet refund keeps the books balanced.
     markReturned(payoutId) {
       const current = payouts.get(payoutId);
       if (current === undefined) {
         return err(notFound(payoutId));
       }
-      if (current.status !== 'paid') {
+      if (current.status !== 'paid' || returned.has(payoutId)) {
         return err({
           code: 'NOT_RETURNABLE',
-          message: `payout ${payoutId} is ${current.status}; only a paid payout can be returned`,
+          message:
+            current.status === 'paid'
+              ? `payout ${payoutId} has already been returned`
+              : `payout ${payoutId} is ${current.status}; only a paid payout can be returned`,
           payoutId,
           status: current.status,
         });
@@ -169,13 +175,8 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       if (!refund.ok) {
         throw new Error(`could not refund payout ${current.id}: ${refund.error.message}`);
       }
-      const updated: Payout = Object.freeze({
-        ...current,
-        status: 'cancelled',
-        updatedAt: clock(),
-      });
-      payouts.set(payoutId, updated);
-      return ok(updated);
+      returned.add(payoutId);
+      return ok(current);
     },
 
     get(payoutId) {
