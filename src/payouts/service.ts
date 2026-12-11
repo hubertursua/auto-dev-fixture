@@ -1,3 +1,4 @@
+import { settlementDate } from '../calendar.js';
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
 import {
@@ -118,6 +119,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
         status: 'pending',
         requestedAt: now,
         updatedAt: now,
+        settlesOn: settlementDate(now, config.settlementCutoffHour, config.holidays),
       });
       payouts.set(payout.id, payout);
       return ok(payout);

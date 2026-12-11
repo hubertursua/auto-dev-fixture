@@ -19,6 +19,8 @@ export interface Payout {
   readonly status: PayoutStatus;
   readonly requestedAt: Date;
   readonly updatedAt: Date;
+  /** Settlement date (`YYYY-MM-DD`), fixed when the payout is requested. */
+  readonly settlesOn: string;
 }
 
 /** For each status, the statuses a payout may move to next. */
