@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { withOverrides } from '../../src/config.js';
 import { createLedger, type Ledger } from '../../src/ledger/ledger.js';
 import { createPayoutService, type PayoutService } from '../../src/payouts/service.js';
+import type { Payout } from '../../src/payouts/status.js';
 import { createWalletStore, type WalletStore } from '../../src/wallet/wallet.js';
 
 const requestedAt = new Date('2025-07-01T08:00:00Z');
@@ -137,5 +138,59 @@ describe('payout service', () => {
     payouts.markPaid(paid);
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
+  });
+
+  describe('listByWallet', () => {
+    const ids = (...args: Parameters<PayoutService['listByWallet']>): string[] =>
+      payouts.listByWallet(...args).map((p) => p.id);
+
+    beforeEach(() => {
+      wallets.open('w2');
+      wallets.deposit('w2', 10_000);
+    });
+
+    it("returns every one of the wallet's payouts, whatever its status, oldest first", () => {
+      const paid = requested(500);
+      payouts.request('w2', 500);
+      const cancelled = requested(500);
+      const pending = requested(500);
+      payouts.approve(paid);
+      payouts.startProcessing(paid);
+      payouts.markPaid(paid);
+      payouts.cancel(cancelled);
+      expect(ids('w1')).toEqual([paid, cancelled, pending]);
+    });
+
+    it('filters on the current status and keeps request order', () => {
+      const retried = requested(500);
+      const approved = requested(500);
+      const pending = requested(500);
+      const other = payouts.request('w2', 500);
+      expect(other.ok).toBe(true);
+      payouts.approve(retried);
+      payouts.startProcessing(retried);
+      payouts.markFailed(retried);
+      payouts.retry(retried);
+      payouts.approve(approved);
+      expect(ids('w1', { status: 'pending' })).toEqual([retried, pending]);
+      expect(ids('w1', { status: 'approved' })).toEqual([approved]);
+      expect(ids('w1', { status: 'failed' })).toEqual([]);
+    });
+
+    it('returns an empty list for a wallet with no payouts or that does not exist', () => {
+      requested(500);
+      expect(payouts.listByWallet('w2')).toEqual([]);
+      expect(payouts.listByWallet('missing')).toEqual([]);
+    });
+
+    it('returns a new array on each call', () => {
+      const first = requested(500);
+      const second = requested(500);
+      const list = payouts.listByWallet('w1') as Payout[];
+      list.reverse();
+      list.pop();
+      expect(ids('w1')).toEqual([first, second]);
+      expect(payouts.listByWallet('w1')).not.toBe(payouts.listByWallet('w1'));
+    });
   });
 });
