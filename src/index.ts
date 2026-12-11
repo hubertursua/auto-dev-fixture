@@ -9,6 +9,7 @@ export type {
   PayoutNotFoundError,
   BelowMinimumPayoutError,
   InvalidTransitionError,
+  NotAmendableError,
   InvalidDateError,
   InvalidPageError,
 } from './errors.js';
@@ -41,6 +42,7 @@ export type { Payout, PayoutStatus } from './payouts/status.js';
 export { createPayoutService } from './payouts/service.js';
 export type {
   PayoutService,
+  AmendPayoutError,
   PayoutServiceDeps,
   RequestPayoutError,
   UpdatePayoutError,
