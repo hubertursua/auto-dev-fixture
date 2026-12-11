@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { withOverrides } from '../../src/config.js';
 import { createLedger, type Ledger } from '../../src/ledger/ledger.js';
 import { createPayoutService, type PayoutService } from '../../src/payouts/service.js';
+import type { Payout } from '../../src/payouts/status.js';
 import { createWalletStore, type WalletStore } from '../../src/wallet/wallet.js';
 
 const requestedAt = new Date('2025-07-01T08:00:00Z');
@@ -137,5 +138,84 @@ describe('payout service', () => {
     payouts.markPaid(paid);
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
+  });
+
+  describe('listByWallet', () => {
+    const requestFrom = (walletId: string, amount: number): string => {
+      const result = payouts.request(walletId, amount);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value.id;
+    };
+
+    beforeEach(() => {
+      wallets.open('w2');
+      wallets.deposit('w2', 10_000);
+    });
+
+    it('lists every payout from the wallet, in any status, oldest first', () => {
+      const first = requestFrom('w1', 500);
+      requestFrom('w2', 500);
+      const second = requestFrom('w1', 600);
+      const third = requestFrom('w1', 700);
+      payouts.approve(second);
+      payouts.startProcessing(second);
+      payouts.markPaid(second);
+      // Changing the oldest payout last must not move it to the end.
+      payouts.cancel(first);
+
+      expect(payouts.listByWallet('w1').map((p) => [p.id, p.status])).toEqual([
+        [first, 'cancelled'],
+        [second, 'paid'],
+        [third, 'pending'],
+      ]);
+    });
+
+    it('returns the current state of each payout', () => {
+      const id = requestFrom('w1', 500);
+      payouts.approve(id);
+      expect(payouts.listByWallet('w1')).toEqual([payouts.get(id)]);
+    });
+
+    it('narrows to payouts currently in the given status', () => {
+      const retried = requestFrom('w1', 500);
+      const failed = requestFrom('w1', 500);
+      const pending = requestFrom('w1', 500);
+      requestFrom('w2', 500);
+      for (const id of [retried, failed]) {
+        payouts.approve(id);
+        payouts.startProcessing(id);
+        payouts.markFailed(id);
+      }
+      payouts.retry(retried);
+
+      expect(payouts.listByWallet('w1', { status: 'pending' }).map((p) => p.id)).toEqual([
+        retried,
+        pending,
+      ]);
+      expect(payouts.listByWallet('w1', { status: 'failed' }).map((p) => p.id)).toEqual([failed]);
+      expect(payouts.listByWallet('w1', { status: 'paid' })).toEqual([]);
+    });
+
+    it('treats an options object without a status as no filter', () => {
+      const id = requestFrom('w1', 500);
+      payouts.cancel(id);
+      expect(payouts.listByWallet('w1', {}).map((p) => p.id)).toEqual([id]);
+    });
+
+    it('returns an empty list for a wallet with no payouts or that does not exist', () => {
+      requestFrom('w1', 500);
+      expect(payouts.listByWallet('w2')).toEqual([]);
+      expect(payouts.listByWallet('missing')).toEqual([]);
+      expect(payouts.listByWallet('missing', { status: 'pending' })).toEqual([]);
+    });
+
+    it('returns a new array each call', () => {
+      const id = requestFrom('w1', 500);
+      const listed = payouts.listByWallet('w1') as Payout[];
+      const [original] = listed.splice(0, 1);
+      listed.push({ ...(original as Payout), id: 'po_fake' }, { ...(original as Payout) });
+      expect(payouts.listByWallet('w1').map((p) => p.id)).toEqual([id]);
+      expect(payouts.listByWallet('w1')).not.toBe(payouts.listByWallet('w1'));
+    });
   });
 });
