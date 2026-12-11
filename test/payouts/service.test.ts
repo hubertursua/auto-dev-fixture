@@ -94,6 +94,19 @@ describe('payout service', () => {
     expect(balance()).toBe(7_500);
   });
 
+  it('does not cancel or refund a paid payout', () => {
+    const id = requested(2_500);
+    payouts.approve(id);
+    payouts.startProcessing(id);
+    payouts.markPaid(id);
+    expect(payouts.cancel(id)).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_TRANSITION', from: 'paid', to: 'cancelled' },
+    });
+    expect(payouts.get(id)?.status).toBe('paid');
+    expect(balance()).toBe(7_500);
+  });
+
   it('returns the reserved funds when cancelled', () => {
     const id = requested(3_000);
     payouts.approve(id);
