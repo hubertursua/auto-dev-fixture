@@ -13,6 +13,9 @@ export type {
   InvalidPageError,
 } from './errors.js';
 
+export { createAuditLog } from './audit/log.js';
+export type { AuditEvent, AuditEventInput, AuditEventType, AuditLog } from './audit/log.js';
+
 export { defaultConfig, withOverrides } from './config.js';
 export type { Config } from './config.js';
 
@@ -51,7 +54,7 @@ export { isExpired, validateExpiry } from './validation/expiry.js';
 export type { ExpiryInput, ExpiryWindow } from './validation/expiry.js';
 
 export { createWalletStore } from './wallet/wallet.js';
-export type { Wallet, WalletStore } from './wallet/wallet.js';
+export type { Wallet, WalletStore, WalletStoreOptions } from './wallet/wallet.js';
 
 export { balanceOf, balancesByAccount, netTotal, signedAmount } from './ledger/balance.js';
 export type { EntryDirection, LedgerEntry } from './ledger/balance.js';

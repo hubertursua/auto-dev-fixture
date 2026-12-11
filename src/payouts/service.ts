@@ -1,3 +1,4 @@
+import type { AuditEventType, AuditLog } from '../audit/log.js';
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
 import {
@@ -44,10 +45,17 @@ export interface PayoutServiceDeps {
   readonly ledger: Ledger;
   readonly config?: Config;
   readonly clock?: Clock;
+  /** When given, requests and status changes are recorded here. */
+  readonly audit?: AuditLog;
+}
+
+/** The audit event for a move to `to`. The only move back to pending is a retry. */
+function eventFor(to: PayoutStatus): AuditEventType {
+  return to === 'pending' ? 'payout.retried' : `payout.${to}`;
 }
 
 export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
-  const { wallets, ledger } = deps;
+  const { wallets, ledger, audit } = deps;
   const config = deps.config ?? defaultConfig;
   const clock = deps.clock ?? systemClock;
   const nextId = sequentialIds('po');
@@ -73,6 +81,10 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
     }
   };
 
+  const audited = (payout: Payout, type: AuditEventType): void => {
+    audit?.record({ type, subject: payout.id, at: payout.updatedAt, amount: payout.amount });
+  };
+
   const move = (payoutId: string, to: PayoutStatus): Result<Payout, UpdatePayoutError> => {
     const current = payouts.get(payoutId);
     if (current === undefined) {
@@ -89,6 +101,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
     settle(current, to);
     const updated: Payout = Object.freeze({ ...next.value, updatedAt: clock() });
     payouts.set(payoutId, updated);
+    audited(updated, eventFor(to));
     return ok(updated);
   };
 
@@ -120,6 +133,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
         updatedAt: now,
       });
       payouts.set(payout.id, payout);
+      audited(payout, 'payout.requested');
       return ok(payout);
     },
 

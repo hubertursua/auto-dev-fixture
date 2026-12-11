@@ -39,6 +39,45 @@ does no I/O; callers own persistence and transport.
 - **Configuration** lives in `src/config.ts`: `defaultConfig` plus
   `withOverrides(partial)`. Stores and services accept a `config` option.
 
+## Audit trail
+
+`createAuditLog()` returns an `AuditLog` that records money movements and
+status changes. Pass it as the `audit` option to any store or service:
+
+```ts
+const audit = createAuditLog();
+const wallets = createWalletStore({ audit, clock });
+const ledger = createLedger({ audit, clock });
+const records = createRecordStore({ audit, clock });
+const payouts = createPayoutService({ wallets, ledger, clock, audit });
+```
+
+`audit.events()` returns every event so far, oldest first;
+`audit.events(subject)` returns only the events about one wallet id, ledger
+account, payout id or record id. Each call returns a new array. An
+`AuditEvent` is `{ sequence, type, subject, at, amount? }`, where `sequence`
+counts from 1 in recording order and `at` comes from the clock of the store
+that recorded it.
+
+| Source  | Events (`amount` set unless noted)                                                                                             |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Wallets | `wallet.opened` (no amount), `wallet.deposited`, `wallet.withdrawn`                                                            |
+| Ledger  | `ledger.credited` / `ledger.debited` per entry; subject is the entry's account                                                 |
+| Records | `record.created`, subject is the record id                                                                                     |
+| Payouts | `payout.requested`, then one per status change: `payout.approved`, `.processing`, `.paid`, `.failed`, `.cancelled`, `.retried` |
+
+Payout events carry the payout's amount, and their `at` is the payout's
+`updatedAt`. A retry (failed back to pending) is `payout.retried`.
+
+Only changes that happened are recorded: a call that fails records nothing,
+so sequences have no gaps. `createRecords` records one `record.created` per
+record, in input order, only once the whole batch is created. When the payout
+service and its stores share a log, events appear in the order the changes
+happen: a request records `wallet.withdrawn` then `payout.requested`; a
+cancellation `wallet.deposited` then `payout.cancelled`; paying
+`ledger.debited` then `payout.paid`. Without the `audit` option nothing is
+recorded.
+
 Time and ids are injected (`clock` option, sequential ids), so behaviour is
 deterministic in tests.
 

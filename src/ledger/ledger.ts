@@ -1,3 +1,4 @@
+import type { AuditLog } from '../audit/log.js';
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { ok, type InvalidAmountError, type Result } from '../errors.js';
 import { validateAmount } from '../validation/amount.js';
@@ -20,6 +21,8 @@ export interface Ledger {
 
 export interface LedgerOptions {
   readonly clock?: Clock;
+  /** When given, every appended entry is recorded here. */
+  readonly audit?: AuditLog;
 }
 
 export function createLedger(options: LedgerOptions = {}): Ledger {
@@ -43,6 +46,12 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
         postedAt: clock(),
       });
       posted.push(entry);
+      options.audit?.record({
+        type: entry.direction === 'credit' ? 'ledger.credited' : 'ledger.debited',
+        subject: entry.account,
+        at: entry.postedAt,
+        amount: entry.amount,
+      });
       return ok(entry);
     },
 
