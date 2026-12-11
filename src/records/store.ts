@@ -54,6 +54,9 @@ function assertComplete(input: RecordInput): void {
   if (typeof input.category !== 'string' || input.category.trim() === '') {
     throw new Error('category is required');
   }
+  if (!listAllowedCategories(input.context).includes(input.category)) {
+    throw new Error(`category "${input.category}" is not allowed for ${input.context}`);
+  }
   if (typeof input.reference !== 'string' || input.reference.trim() === '') {
     throw new Error('reference is required');
   }
@@ -111,8 +114,9 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
           pageSize,
         });
       }
-      // Leave out records whose category isn't allowed for their context, so
-      // e.g. a refund carrying an invoice category like `goods` never shows up.
+      // Creation already rejects disallowed categories; this guard keeps a
+      // refund carrying an invoice category like `goods` out of the list even
+      // if one ever gets in another way.
       const allowed = listAllowedCategories(context);
       const matching = [...records.values()].filter(
         (record) => record.context === context && allowed.includes(record.category),
