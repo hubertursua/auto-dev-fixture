@@ -69,6 +69,46 @@ describe('payout service', () => {
     expect(strict.request('w1', 1_000).ok).toBe(true);
   });
 
+  it('has no upper limit when payoutLimit is not set', () => {
+    wallets.deposit('w1', 1_000_000_000);
+    expect(payouts.request('w1', 1_000_000_000).ok).toBe(true);
+  });
+
+  it('accepts a payout at the limit and refuses one above it', () => {
+    const limited = createPayoutService({
+      wallets,
+      ledger,
+      clock,
+      config: withOverrides({ payoutLimit: 5_000 }),
+    });
+    expect(limited.request('w1', 5_001)).toEqual({
+      ok: false,
+      error: {
+        code: 'PAYOUT_LIMIT_EXCEEDED',
+        message: 'payouts must be at most 5000, got 5001',
+        limit: 5_000,
+        requested: 5_001,
+      },
+    });
+    expect(limited.listOpen()).toEqual([]);
+    expect(balance()).toBe(10_000);
+    expect(limited.request('w1', 5_000).ok).toBe(true);
+    expect(balance()).toBe(5_000);
+  });
+
+  it('checks the limit before the wallet balance', () => {
+    const limited = createPayoutService({
+      wallets,
+      ledger,
+      clock,
+      config: withOverrides({ payoutLimit: 5_000 }),
+    });
+    expect(limited.request('w1', 20_000)).toMatchObject({
+      ok: false,
+      error: { code: 'PAYOUT_LIMIT_EXCEEDED', limit: 5_000 },
+    });
+  });
+
   it('passes wallet errors through without creating a payout', () => {
     expect(payouts.request('w1', 10_001)).toMatchObject({
       ok: false,
