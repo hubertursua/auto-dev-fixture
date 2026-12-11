@@ -21,6 +21,11 @@ export type RequestPayoutError =
 
 export type UpdatePayoutError = PayoutNotFoundError | InvalidTransitionError;
 
+export interface ListByWalletOptions {
+  /** Only include payouts currently in this status. */
+  readonly status?: PayoutStatus;
+}
+
 export interface PayoutService {
   /** Reserves `amount` from the wallet and creates a pending payout. */
   request(walletId: string, amount: number): Result<Payout, RequestPayoutError>;
@@ -37,6 +42,12 @@ export interface PayoutService {
   get(payoutId: string): Payout | undefined;
   /** Payouts that have not reached a terminal status, oldest first. */
   listOpen(): readonly Payout[];
+  /**
+   * Payouts requested from `walletId`, in any status, oldest first. Pass `options.status`
+   * to keep only those currently in that status. Unknown wallets get an empty list.
+   * Each call returns a new array.
+   */
+  listByWallet(walletId: string, options?: ListByWalletOptions): Payout[];
 }
 
 export interface PayoutServiceDeps {
@@ -136,6 +147,15 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
 
     listOpen() {
       return [...payouts.values()].filter((payout) => !isTerminal(payout.status));
+    },
+
+    listByWallet(walletId, options) {
+      // A Map keeps insertion order and updates don't move an entry, so this is request order.
+      const status = options?.status;
+      return [...payouts.values()].filter(
+        (payout) =>
+          payout.walletId === walletId && (status === undefined || payout.status === status),
+      );
     },
   };
 }
