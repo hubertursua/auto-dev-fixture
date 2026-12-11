@@ -12,6 +12,7 @@ const at = new Date('2025-06-01T00:00:00Z');
 const payout = (status: PayoutStatus): Payout => ({
   id: 'po_1',
   walletId: 'w1',
+  currency: 'USD',
   amount: 5_000,
   status,
   requestedAt: at,

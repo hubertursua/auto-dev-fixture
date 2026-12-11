@@ -8,6 +8,7 @@ export type {
   WalletExistsError,
   PayoutNotFoundError,
   BelowMinimumPayoutError,
+  UnsupportedCurrencyError,
   InvalidTransitionError,
   InvalidDateError,
   InvalidPageError,
@@ -15,6 +16,13 @@ export type {
 
 export { defaultConfig, withOverrides } from './config.js';
 export type { Config } from './config.js';
+
+export {
+  defaultCurrency,
+  isSupportedCurrency,
+  minPayoutAmountFor,
+  resolveCurrency,
+} from './currency.js';
 
 export { systemClock, sequentialIds } from './clock.js';
 export type { Clock } from './clock.js';
@@ -28,6 +36,7 @@ export {
 export type { RecordContext } from './records/categories.js';
 export { createRecordStore } from './records/store.js';
 export type {
+  ListOptions,
   Page,
   PageOptions,
   PaymentRecord,
@@ -51,7 +60,7 @@ export { isExpired, validateExpiry } from './validation/expiry.js';
 export type { ExpiryInput, ExpiryWindow } from './validation/expiry.js';
 
 export { createWalletStore } from './wallet/wallet.js';
-export type { Wallet, WalletStore } from './wallet/wallet.js';
+export type { Wallet, WalletStore, WalletStoreOptions } from './wallet/wallet.js';
 
 export { balanceOf, balancesByAccount, netTotal, signedAmount } from './ledger/balance.js';
 export type { EntryDirection, LedgerEntry } from './ledger/balance.js';

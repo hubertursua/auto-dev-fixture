@@ -1,4 +1,4 @@
-/** Library-wide settings. Every field has a default in {@link defaultConfig}. */
+/** Library-wide settings. Every required field has a default in {@link defaultConfig}. */
 export interface Config {
   /** Page size used by list operations when the caller does not pass one. */
   readonly defaultPageSize: number;
@@ -6,15 +6,39 @@ export interface Config {
   readonly maxPageSize: number;
   /** Smallest payout amount, in minor units, that can be requested. */
   readonly minPayoutAmount: number;
+  /**
+   * ISO 4217 codes (such as `'USD'`) the library accepts. The first one is the
+   * default currency, used wherever a caller does not name one. Never empty.
+   */
+  readonly currencies: readonly string[];
+  /**
+   * Per-currency minimum payout in minor units, such as `{ JPY: 1 }`. Overrides
+   * `minPayoutAmount` for the currencies it lists.
+   */
+  readonly minPayoutAmounts?: Readonly<Record<string, number>>;
 }
 
 export const defaultConfig: Config = Object.freeze({
   defaultPageSize: 20,
   maxPageSize: 100,
   minPayoutAmount: 100,
+  currencies: Object.freeze(['USD']),
 });
 
-/** Returns the defaults with `overrides` applied. Neither input is modified. */
+/**
+ * Returns the defaults with `overrides` applied. Neither input is modified.
+ * Throws if `currencies` is empty, since there would be no default currency.
+ */
 export function withOverrides(overrides: Partial<Config> = {}): Config {
-  return Object.freeze({ ...defaultConfig, ...overrides });
+  const config = { ...defaultConfig, ...overrides };
+  if (config.currencies.length === 0) {
+    throw new Error('currencies must list at least one currency');
+  }
+  return Object.freeze({
+    ...config,
+    currencies: Object.freeze([...config.currencies]),
+    ...(config.minPayoutAmounts === undefined
+      ? {}
+      : { minPayoutAmounts: Object.freeze({ ...config.minPayoutAmounts }) }),
+  });
 }

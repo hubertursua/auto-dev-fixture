@@ -38,6 +38,7 @@ describe('payout service', () => {
       value: {
         id: 'po_1',
         walletId: 'w1',
+        currency: 'USD',
         amount: 4_000,
         status: 'pending',
         requestedAt,
@@ -89,7 +90,7 @@ describe('payout service', () => {
     expect(ledger.entries()).toHaveLength(0);
     expect(payouts.markPaid(id)).toMatchObject({ ok: true, value: { status: 'paid' } });
     expect(ledger.entries('w1')).toMatchObject([
-      { direction: 'debit', amount: 2_500, description: `payout ${id}` },
+      { direction: 'debit', amount: 2_500, currency: 'USD', description: `payout ${id}` },
     ]);
     expect(balance()).toBe(7_500);
   });
@@ -137,5 +138,70 @@ describe('payout service', () => {
     payouts.markPaid(paid);
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
+  });
+
+  describe('currencies', () => {
+    const config = withOverrides({
+      currencies: ['USD', 'JPY', 'EUR'],
+      minPayoutAmount: 500,
+      minPayoutAmounts: { JPY: 1 },
+    });
+
+    beforeEach(() => {
+      wallets = createWalletStore({ config });
+      wallets.open('usd');
+      wallets.deposit('usd', 10_000);
+      wallets.open('jpy', 'JPY');
+      wallets.deposit('jpy', 10_000);
+      wallets.open('eur', 'EUR');
+      wallets.deposit('eur', 10_000);
+      ledger = createLedger({ clock, config });
+      payouts = createPayoutService({ wallets, ledger, clock, config });
+    });
+
+    it("creates the payout in its wallet's currency", () => {
+      expect(payouts.request('jpy', 50)).toMatchObject({
+        ok: true,
+        value: { walletId: 'jpy', currency: 'JPY', amount: 50 },
+      });
+    });
+
+    it("applies the currency's own minimum, falling back to minPayoutAmount", () => {
+      expect(payouts.request('jpy', 1).ok).toBe(true);
+      expect(payouts.request('eur', 499)).toMatchObject({
+        ok: false,
+        error: { code: 'BELOW_MINIMUM_PAYOUT', minimum: 500, requested: 499 },
+      });
+      expect(payouts.request('usd', 499)).toMatchObject({
+        ok: false,
+        error: { code: 'BELOW_MINIMUM_PAYOUT', minimum: 500 },
+      });
+      expect(payouts.request('eur', 500).ok).toBe(true);
+    });
+
+    it('reports an unknown wallet before checking the minimum, after the amount', () => {
+      expect(payouts.request('missing', 1)).toMatchObject({
+        ok: false,
+        error: { code: 'WALLET_NOT_FOUND', walletId: 'missing' },
+      });
+      expect(payouts.request('missing', 0)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_AMOUNT' },
+      });
+    });
+
+    it("posts the ledger debit in the payout's currency", () => {
+      const result = payouts.request('jpy', 700);
+      if (!result.ok) throw new Error(result.error.message);
+      const id = result.value.id;
+      payouts.approve(id);
+      payouts.startProcessing(id);
+      payouts.markPaid(id);
+      expect(ledger.entries('jpy')).toMatchObject([
+        { direction: 'debit', amount: 700, currency: 'JPY' },
+      ]);
+      expect(ledger.balance('jpy', 'JPY')).toBe(-700);
+      expect(ledger.balance('jpy')).toBe(0);
+    });
   });
 });

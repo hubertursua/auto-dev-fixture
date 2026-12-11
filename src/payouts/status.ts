@@ -14,6 +14,8 @@ export type PayoutStatus = (typeof PAYOUT_STATUSES)[number];
 export interface Payout {
   readonly id: string;
   readonly walletId: string;
+  /** ISO 4217 code; always the currency of the payout's wallet. */
+  readonly currency: string;
   /** Amount in minor units. */
   readonly amount: number;
   readonly status: PayoutStatus;

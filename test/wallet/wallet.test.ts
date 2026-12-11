@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { withOverrides } from '../../src/config.js';
 import { createWalletStore, type WalletStore } from '../../src/wallet/wallet.js';
 
 describe('wallet store', () => {
@@ -10,7 +11,10 @@ describe('wallet store', () => {
   });
 
   it('opens a wallet with a zero balance', () => {
-    expect(wallets.get('w1')).toEqual({ ok: true, value: { id: 'w1', balance: 0 } });
+    expect(wallets.get('w1')).toEqual({
+      ok: true,
+      value: { id: 'w1', currency: 'USD', balance: 0 },
+    });
   });
 
   it('refuses to open the same wallet twice', () => {
@@ -27,7 +31,10 @@ describe('wallet store', () => {
   describe('deposit', () => {
     it('adds to the balance', () => {
       wallets.deposit('w1', 500);
-      expect(wallets.deposit('w1', 250)).toEqual({ ok: true, value: { id: 'w1', balance: 750 } });
+      expect(wallets.deposit('w1', 250)).toEqual({
+        ok: true,
+        value: { id: 'w1', currency: 'USD', balance: 750 },
+      });
     });
 
     it('rejects a non-positive amount and leaves the balance alone', () => {
@@ -53,7 +60,10 @@ describe('wallet store', () => {
     });
 
     it('takes from the balance', () => {
-      expect(wallets.withdraw('w1', 400)).toEqual({ ok: true, value: { id: 'w1', balance: 600 } });
+      expect(wallets.withdraw('w1', 400)).toEqual({
+        ok: true,
+        value: { id: 'w1', currency: 'USD', balance: 600 },
+      });
     });
 
     it('rejects an invalid amount or a missing wallet', () => {
@@ -68,7 +78,10 @@ describe('wallet store', () => {
     });
 
     it('allows withdrawing the whole balance', () => {
-      expect(wallets.withdraw('w1', 1_000)).toEqual({ ok: true, value: { id: 'w1', balance: 0 } });
+      expect(wallets.withdraw('w1', 1_000)).toEqual({
+        ok: true,
+        value: { id: 'w1', currency: 'USD', balance: 0 },
+      });
     });
 
     it('returns INSUFFICIENT_FUNDS one unit over the balance', () => {
@@ -82,6 +95,38 @@ describe('wallet store', () => {
         },
       });
       expect(wallets.get('w1')).toMatchObject({ value: { balance: 1_000 } });
+    });
+  });
+
+  describe('currencies', () => {
+    const config = withOverrides({ currencies: ['EUR', 'JPY'] });
+
+    it('opens a wallet in the default currency or the one given', () => {
+      const store = createWalletStore({ config });
+      expect(store.open('eur')).toEqual({
+        ok: true,
+        value: { id: 'eur', currency: 'EUR', balance: 0 },
+      });
+      expect(store.open('jpy', 'JPY')).toMatchObject({ ok: true, value: { currency: 'JPY' } });
+      expect(store.deposit('jpy', 500)).toEqual({
+        ok: true,
+        value: { id: 'jpy', currency: 'JPY', balance: 500 },
+      });
+      expect(store.get('eur')).toMatchObject({ value: { currency: 'EUR' } });
+    });
+
+    it('rejects an unsupported currency and opens nothing', () => {
+      const store = createWalletStore({ config });
+      expect(store.open('usd', 'USD')).toEqual({
+        ok: false,
+        error: {
+          code: 'UNSUPPORTED_CURRENCY',
+          message: 'currency USD is not supported',
+          currency: 'USD',
+        },
+      });
+      expect(store.get('usd')).toMatchObject({ ok: false, error: { code: 'WALLET_NOT_FOUND' } });
+      expect(store.open('usd').ok).toBe(true);
     });
   });
 });

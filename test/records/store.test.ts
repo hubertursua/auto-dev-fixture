@@ -47,7 +47,7 @@ describe('createRecord', () => {
   it('stores the record with an id and creation time', () => {
     const store = createRecordStore({ clock });
     const record = store.createRecord(invoice);
-    expect(record).toEqual({ ...invoice, id: 'rec_1', createdAt });
+    expect(record).toEqual({ ...invoice, id: 'rec_1', currency: 'USD', createdAt });
     expect(store.get('rec_1')).toBe(record);
     expect(store.createRecord(invoice).id).toBe('rec_2');
   });
@@ -135,5 +135,46 @@ describe('list', () => {
       ok: false,
       error: { code: 'INVALID_PAGE', page: 0 },
     });
+  });
+});
+
+describe('record currencies', () => {
+  const config = withOverrides({ currencies: ['EUR', 'GBP'] });
+
+  it('uses the default currency unless the input names one', () => {
+    const store = createRecordStore({ clock, config });
+    expect(store.createRecord(invoice).currency).toBe('EUR');
+    expect(store.createRecord({ ...invoice, currency: 'GBP' }).currency).toBe('GBP');
+  });
+
+  it('throws for an unsupported currency', () => {
+    const store = createRecordStore({ clock, config });
+    expect(() => store.createRecord({ ...invoice, currency: 'USD' })).toThrow(
+      'currency USD is not supported',
+    );
+    expect(store.get('rec_1')).toBeUndefined();
+  });
+
+  it('creates no records in a batch with an unsupported currency', () => {
+    const store = createRecordStore({ clock, config });
+    expect(() => store.createRecords([invoice, { ...invoice, currency: 'JPY' }])).toThrow(
+      'currency JPY is not supported',
+    );
+    expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
+  it('filters the list by currency before paging', () => {
+    const store = createRecordStore({ clock, config });
+    store.createRecords([
+      { ...invoice, reference: 'E-1' },
+      { ...invoice, reference: 'G-1', currency: 'GBP' },
+      { ...invoice, reference: 'E-2' },
+      { ...invoice, reference: 'G-2', currency: 'GBP' },
+      { ...invoice, reference: 'G-3', currency: 'GBP' },
+    ]);
+    const result = store.list('invoice', { currency: 'GBP', page: 2, pageSize: 2 });
+    expect(result).toMatchObject({ ok: true, value: { page: 2, pageSize: 2, total: 3 } });
+    expect(result.ok && result.value.items.map((r) => r.reference)).toEqual(['G-3']);
+    expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 5 } });
   });
 });

@@ -1,5 +1,6 @@
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
+import { minPayoutAmountFor } from '../currency.js';
 import {
   err,
   ok,
@@ -22,7 +23,10 @@ export type RequestPayoutError =
 export type UpdatePayoutError = PayoutNotFoundError | InvalidTransitionError;
 
 export interface PayoutService {
-  /** Reserves `amount` from the wallet and creates a pending payout. */
+  /**
+   * Reserves `amount` from the wallet and creates a pending payout in the
+   * wallet's currency. The amount must be at least that currency's minimum.
+   */
   request(walletId: string, amount: number): Result<Payout, RequestPayoutError>;
   approve(payoutId: string): Result<Payout, UpdatePayoutError>;
   startProcessing(payoutId: string): Result<Payout, UpdatePayoutError>;
@@ -65,6 +69,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
         account: payout.walletId,
         direction: 'debit',
         amount: payout.amount,
+        currency: payout.currency,
         description: `payout ${payout.id}`,
       });
       if (!entry.ok) {
@@ -98,11 +103,17 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       if (!valid.ok) {
         return valid;
       }
-      if (valid.value < config.minPayoutAmount) {
+      const wallet = wallets.get(walletId);
+      if (!wallet.ok) {
+        return wallet;
+      }
+      const { currency } = wallet.value;
+      const minimum = minPayoutAmountFor(config, currency);
+      if (valid.value < minimum) {
         return err({
           code: 'BELOW_MINIMUM_PAYOUT',
-          message: `payouts must be at least ${String(config.minPayoutAmount)}, got ${String(valid.value)}`,
-          minimum: config.minPayoutAmount,
+          message: `payouts must be at least ${String(minimum)}, got ${String(valid.value)}`,
+          minimum,
           requested: valid.value,
         });
       }
@@ -114,6 +125,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       const payout: Payout = Object.freeze({
         id: nextId(),
         walletId,
+        currency,
         amount: valid.value,
         status: 'pending',
         requestedAt: now,

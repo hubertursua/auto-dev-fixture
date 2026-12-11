@@ -9,12 +9,18 @@ import {
 } from '../../src/ledger/balance.js';
 
 let sequence = 0;
-function entry(account: string, direction: EntryDirection, amount: number): LedgerEntry {
+function entry(
+  account: string,
+  direction: EntryDirection,
+  amount: number,
+  currency = 'USD',
+): LedgerEntry {
   sequence += 1;
   return {
     id: `ent_${String(sequence)}`,
     sequence,
     account,
+    currency,
     direction,
     amount,
     description: '',
@@ -47,6 +53,22 @@ describe('ledger balances', () => {
   it('gives 0 for an account with no entries', () => {
     expect(balanceOf([], 'a')).toBe(0);
     expect(balanceOf([entry('b', 'credit', 1)], 'a')).toBe(0);
+  });
+
+  it('counts only the given currency when one is passed', () => {
+    const entries = [
+      entry('a', 'credit', 1_000, 'USD'),
+      entry('a', 'credit', 500, 'EUR'),
+      entry('a', 'debit', 200, 'EUR'),
+    ];
+    expect(balanceOf(entries, 'a', 'USD')).toBe(1_000);
+    expect(balanceOf(entries, 'a', 'EUR')).toBe(300);
+    expect(balanceOf(entries, 'a', 'JPY')).toBe(0);
+  });
+
+  it('counts every currency when none is passed', () => {
+    const entries = [entry('a', 'credit', 1_000, 'USD'), entry('a', 'credit', 500, 'EUR')];
+    expect(balanceOf(entries, 'a')).toBe(1_500);
   });
 
   it('groups balances by account', () => {
