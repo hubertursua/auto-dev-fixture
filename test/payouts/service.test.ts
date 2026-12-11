@@ -42,6 +42,7 @@ describe('payout service', () => {
         status: 'pending',
         requestedAt,
         updatedAt: requestedAt,
+        settlesOn: '2025-07-02',
       },
     });
     expect(balance()).toBe(6_000);
@@ -119,6 +120,59 @@ describe('payout service', () => {
     });
     expect(payouts.get(id)?.status).toBe('pending');
     expect(ledger.entries()).toHaveLength(0);
+  });
+
+  it('sets the settlement date from the configured cutoff and holidays', () => {
+    const late = createPayoutService({
+      wallets,
+      ledger,
+      clock: () => new Date('2025-07-03T16:00:00Z'), // Thursday, after cutoff
+      config: withOverrides({ holidays: ['2025-07-04'] }),
+    });
+    expect(late.request('w1', 500)).toMatchObject({ ok: true, value: { settlesOn: '2025-07-08' } });
+    const early = createPayoutService({
+      wallets,
+      ledger,
+      clock: () => new Date('2025-07-03T16:00:00Z'),
+      config: withOverrides({ settlementCutoffHour: 17 }),
+    });
+    expect(early.request('w1', 500)).toMatchObject({
+      ok: true,
+      value: { settlesOn: '2025-07-04' },
+    });
+  });
+
+  it('keeps the settlement date through every status change', () => {
+    let now = new Date('2025-07-01T08:00:00Z');
+    const moving = createPayoutService({ wallets, ledger, clock: () => now });
+    const first = moving.request('w1', 1_000);
+    if (!first.ok) throw new Error(first.error.message);
+    const id = first.value.id;
+    expect(first.value.settlesOn).toBe('2025-07-02');
+
+    const steps = [
+      'approve',
+      'startProcessing',
+      'markFailed',
+      'retry',
+      'approve',
+      'startProcessing',
+      'markPaid',
+    ] as const;
+    for (const step of steps) {
+      now = new Date(now.getTime() + 86_400_000);
+      const result = moving[step](id);
+      expect(result).toMatchObject({ ok: true, value: { settlesOn: '2025-07-02' } });
+    }
+    expect(moving.get(id)?.settlesOn).toBe('2025-07-02');
+
+    const other = moving.request('w1', 1_000);
+    if (!other.ok) throw new Error(other.error.message);
+    now = new Date('2025-07-20T08:00:00Z');
+    expect(moving.cancel(other.value.id)).toMatchObject({
+      ok: true,
+      value: { status: 'cancelled', settlesOn: other.value.settlesOn },
+    });
   });
 
   it('reports an unknown payout', () => {
