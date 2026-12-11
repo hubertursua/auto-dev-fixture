@@ -67,6 +67,37 @@ describe('createRecord', () => {
     const input = { ...invoice, context: 'payout' } as unknown as RecordInput;
     expect(() => store.createRecord(input)).toThrow('context is required');
   });
+
+  it.each([
+    ['refund', 'goods'],
+    ['refund', 'shipping'],
+    ['invoice', 'duplicate'],
+    ['adjustment', 'services'],
+    ['refund', 'Duplicate'],
+  ] as const)('throws for a %s record with category %s', (context, category) => {
+    const store = createRecordStore({ clock });
+    expect(() => store.createRecord({ ...invoice, context, category })).toThrow(
+      `category "${category}" is not allowed for ${context}`,
+    );
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.list(context)).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
+  it('accepts every allowed category for each context', () => {
+    const store = createRecordStore({ clock });
+    for (const context of RECORD_CONTEXTS) {
+      for (const category of listAllowedCategories(context)) {
+        expect(() => store.createRecord({ ...invoice, context, category })).not.toThrow();
+      }
+    }
+  });
+
+  it('still reports a blank category as missing', () => {
+    const store = createRecordStore({ clock });
+    expect(() => store.createRecord({ ...invoice, category: '   ' })).toThrow(
+      'category is required',
+    );
+  });
 });
 
 describe('createRecords', () => {
@@ -89,6 +120,22 @@ describe('createRecords', () => {
     const store = createRecordStore({ clock });
     expect(() => store.createRecords([invoice, { ...invoice, reference: '' }])).toThrow();
     expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
+  it('creates nothing when one input has a category not allowed for its context', () => {
+    const store = createRecordStore({ clock });
+    const refund: RecordInput = {
+      context: 'refund',
+      category: 'shipping',
+      amount: 900,
+      reference: 'RF-8',
+    };
+    expect(() => store.createRecords([invoice, refund])).toThrow(
+      'category "shipping" is not allowed for refund',
+    );
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+    expect(store.list('refund')).toMatchObject({ ok: true, value: { total: 0 } });
   });
 });
 
