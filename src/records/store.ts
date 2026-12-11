@@ -1,7 +1,7 @@
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
 import { err, ok, type InvalidPageError, type Result } from '../errors.js';
-import { isRecordContext, type RecordContext } from './categories.js';
+import { isRecordContext, listAllowedCategories, type RecordContext } from './categories.js';
 
 export interface RecordInput {
   readonly context: RecordContext;
@@ -47,12 +47,19 @@ export interface RecordStoreOptions {
   readonly clock?: Clock;
 }
 
+function isAllowedCategory(context: RecordContext, category: string): boolean {
+  return listAllowedCategories(context).includes(category);
+}
+
 function assertComplete(input: RecordInput): void {
   if (typeof input.context !== 'string' || !isRecordContext(input.context)) {
     throw new Error('context is required');
   }
   if (typeof input.category !== 'string' || input.category.trim() === '') {
     throw new Error('category is required');
+  }
+  if (!isAllowedCategory(input.context, input.category)) {
+    throw new Error('category is not allowed for context');
   }
   if (typeof input.reference !== 'string' || input.reference.trim() === '') {
     throw new Error('reference is required');
@@ -111,7 +118,10 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
           pageSize,
         });
       }
-      const matching = [...records.values()].filter((record) => record.context === context);
+      // Filter before paging so `total` and page contents only count listable records.
+      const matching = [...records.values()].filter(
+        (record) => record.context === context && isAllowedCategory(context, record.category),
+      );
       const start = (page - 1) * pageSize;
       return ok({
         items: matching.slice(start, start + pageSize),
