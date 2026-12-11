@@ -1,7 +1,7 @@
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
 import { err, ok, type InvalidPageError, type Result } from '../errors.js';
-import { isRecordContext, type RecordContext } from './categories.js';
+import { isRecordContext, listAllowedCategories, type RecordContext } from './categories.js';
 
 export interface RecordInput {
   readonly context: RecordContext;
@@ -36,6 +36,10 @@ export interface RecordStore {
   /** Creates every record or, if any input is invalid, none of them. */
   createRecords(inputs: readonly RecordInput[]): readonly PaymentRecord[];
   get(id: string): PaymentRecord | undefined;
+  /**
+   * Lists records in `context`. Records whose category is not allowed for
+   * that context are left out of both `items` and `total`.
+   */
   list(
     context: RecordContext,
     options?: PageOptions,
@@ -111,7 +115,10 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
           pageSize,
         });
       }
-      const matching = [...records.values()].filter((record) => record.context === context);
+      const allowed = listAllowedCategories(context);
+      const matching = [...records.values()].filter(
+        (record) => record.context === context && allowed.includes(record.category),
+      );
       const start = (page - 1) * pageSize;
       return ok({
         items: matching.slice(start, start + pageSize),
