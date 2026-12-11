@@ -137,26 +137,26 @@ describe('payout service', () => {
       return id;
     };
 
-    it('cancels a paid payout and puts the money back in the wallet', () => {
+    it('keeps the payout paid, marks it returned and puts the money back in the wallet', () => {
       const id = paidOut(2_500);
       expect(balance()).toBe(7_500);
-      expect(payouts.markReturned(id)).toEqual({
-        ok: true,
-        value: {
-          id,
-          walletId: 'w1',
-          amount: 2_500,
-          status: 'cancelled',
-          requestedAt,
-          updatedAt: requestedAt,
-        },
-      });
-      expect(payouts.get(id)?.status).toBe('cancelled');
+      const expected = {
+        id,
+        walletId: 'w1',
+        amount: 2_500,
+        status: 'paid',
+        requestedAt,
+        updatedAt: requestedAt,
+        returnedAt: requestedAt,
+      };
+      expect(payouts.markReturned(id)).toEqual({ ok: true, value: expected });
+      expect(payouts.get(id)).toEqual(expected);
       expect(balance()).toBe(10_000);
     });
 
     it('reverses the ledger debit so the books still balance', () => {
       const id = paidOut(2_500);
+      requested(1_000); // an open payout still holding a reservation
       payouts.markReturned(id);
       expect(ledger.entries('w1')).toMatchObject([
         { direction: 'debit', amount: 2_500, description: `payout ${id}` },
@@ -172,7 +172,7 @@ describe('payout service', () => {
       expect(payouts.markReturned(id).ok).toBe(true);
       expect(payouts.markReturned(id)).toMatchObject({
         ok: false,
-        error: { code: 'NOT_RETURNABLE', payoutId: id, status: 'cancelled' },
+        error: { code: 'NOT_RETURNABLE', payoutId: id, status: 'paid' },
       });
       expect(balance()).toBe(10_000);
       expect(ledger.entries()).toHaveLength(2);
@@ -220,13 +220,15 @@ describe('payout service', () => {
       });
     });
 
-    it('does not let cancel refund a paid payout', () => {
+    it('does not let cancel refund a returned payout a second time', () => {
       const id = paidOut(2_500);
+      payouts.markReturned(id);
       expect(payouts.cancel(id)).toMatchObject({
         ok: false,
         error: { code: 'INVALID_TRANSITION', from: 'paid', to: 'cancelled' },
       });
-      expect(balance()).toBe(7_500);
+      expect(payouts.get(id)?.status).toBe('paid');
+      expect(balance()).toBe(10_000);
     });
   });
 

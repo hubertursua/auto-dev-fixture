@@ -38,9 +38,9 @@ export interface PayoutService {
   /** Cancels a payout that hasn't been paid and returns the reserved funds to the wallet. */
   cancel(payoutId: string): Result<Payout, UpdatePayoutError>;
   /**
-   * Records that the bank sent a paid payout back: cancels it, credits the
-   * ledger to reverse the payout's debit, and returns the money to the wallet.
-   * This is the only way a paid payout changes status, and it works once.
+   * Records that the bank sent a paid payout back: credits the ledger to
+   * reverse the payout's debit, returns the money to the wallet and sets
+   * `returnedAt`. The payout stays `paid`. Works once per payout.
    */
   markReturned(payoutId: string): Result<Payout, ReturnPayoutError>;
   get(payoutId: string): Payout | undefined;
@@ -146,12 +146,13 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       if (current === undefined) {
         return err(notFound(payoutId));
       }
-      // Deliberately bypasses the transition table: `paid` stays terminal for
-      // every other operation, so `cancel` can never refund a paid payout.
-      if (current.status !== 'paid') {
+      if (current.status !== 'paid' || current.returnedAt !== undefined) {
         return err({
           code: 'NOT_RETURNABLE',
-          message: `payout ${payoutId} is ${current.status}; only a paid payout can be returned`,
+          message:
+            current.returnedAt === undefined
+              ? `payout ${payoutId} is ${current.status}; only a paid payout can be returned`
+              : `payout ${payoutId} has already been returned`,
           payoutId,
           status: current.status,
         });
@@ -169,11 +170,8 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       if (!refund.ok) {
         throw new Error(`could not refund payout ${current.id}: ${refund.error.message}`);
       }
-      const updated: Payout = Object.freeze({
-        ...current,
-        status: 'cancelled',
-        updatedAt: clock(),
-      });
+      const now = clock();
+      const updated: Payout = Object.freeze({ ...current, updatedAt: now, returnedAt: now });
       payouts.set(payoutId, updated);
       return ok(updated);
     },
