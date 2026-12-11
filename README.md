@@ -42,7 +42,9 @@ does no I/O; callers own persistence and transport.
   the cutoff (`config.settlementCutoffHour`, 15:00 UTC by default). A request
   at or after the cutoff, or on a day that isn't a business day, counts as
   made on the next business day. The payout settles on the first business
-  day after the day its request counts as made.
+  day after the day its request counts as made. Every payout carries this as
+  `settlesOn` (`YYYY-MM-DD`); it is set by `request` and never changes after
+  that. `settlementDate(requestedAt, cutoffHour, holidays)` computes it.
 - **Expiry windows** (`validateExpiry`) take an `issuedAt` and an `expiresAt`
   (a `Date` or an ISO 8601 string); `expiresAt` must be after `issuedAt`.
 - **Configuration** lives in `src/config.ts`: `defaultConfig` plus

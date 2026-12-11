@@ -42,9 +42,57 @@ describe('payout service', () => {
         status: 'pending',
         requestedAt,
         updatedAt: requestedAt,
+        settlesOn: '2025-07-02',
       },
     });
     expect(balance()).toBe(6_000);
+  });
+
+  it('keeps the settlement date fixed through later status changes', () => {
+    let now = new Date('2025-07-01T08:00:00Z'); // Tuesday, before the cutoff
+    const service = createPayoutService({ wallets, ledger, clock: () => now });
+    const result = service.request('w1', 1_000);
+    if (!result.ok) throw new Error(result.error.message);
+    const id = result.value.id;
+    expect(result.value.settlesOn).toBe('2025-07-02');
+
+    now = new Date('2025-07-04T18:00:00Z'); // Friday, after the cutoff
+    for (const step of [
+      'approve',
+      'startProcessing',
+      'markFailed',
+      'retry',
+      'approve',
+      'startProcessing',
+      'markPaid',
+    ] as const) {
+      expect(service[step](id)).toMatchObject({ ok: true, value: { settlesOn: '2025-07-02' } });
+    }
+    expect(service.get(id)?.settlesOn).toBe('2025-07-02');
+
+    const cancelled = service.request('w1', 1_000);
+    if (!cancelled.ok) throw new Error(cancelled.error.message);
+    expect(service.cancel(cancelled.value.id)).toMatchObject({
+      ok: true,
+      value: { settlesOn: cancelled.value.settlesOn },
+    });
+  });
+
+  it('computes the settlement date from the configured cutoff and holidays', () => {
+    const at = (iso: string) =>
+      createPayoutService({
+        wallets,
+        ledger,
+        clock: () => new Date(iso),
+        config: withOverrides({ settlementCutoffHour: 12, holidays: ['2025-07-04'] }),
+      });
+    const settlesOn = (iso: string): string => {
+      const result = at(iso).request('w1', 100);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value.settlesOn;
+    };
+    expect(settlesOn('2025-07-02T11:59:59Z')).toBe('2025-07-03');
+    expect(settlesOn('2025-07-02T12:00:00Z')).toBe('2025-07-07'); // skips the holiday
   });
 
   it('accepts the minimum amount and rejects one unit less', () => {
