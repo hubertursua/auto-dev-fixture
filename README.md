@@ -34,9 +34,11 @@ does no I/O; callers own persistence and transport.
   `paid` and `cancelled` are terminal: once a payout reaches either, its status
   never changes again. Disallowed moves return `INVALID_TRANSITION`.
 
-  `request` refuses amounts below `minPayoutAmount` (`BELOW_MINIMUM_PAYOUT`)
-  and, when `payoutLimit` is set, amounts above it (`PAYOUT_LIMIT_EXCEEDED`,
-  carrying the `limit`). By default there is no limit.
+  `request` refuses amounts below `minPayoutAmount` (`BELOW_MINIMUM_PAYOUT`).
+  When `payoutLimit` is set, it is a daily cap per wallet: a request that
+  would take the wallet's total requested that UTC day above it is refused
+  with `PAYOUT_LIMIT_EXCEEDED` (carrying `limit`, `used` and `requested`).
+  Cancelled payouts don't count. By default there is no limit.
 
 - **Expiry windows** (`validateExpiry`) take an `issuedAt` and an `expiresAt`
   (a `Date` or an ISO 8601 string); `expiresAt` must be after `issuedAt`.
