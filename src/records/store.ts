@@ -1,7 +1,7 @@
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
 import { err, ok, type InvalidPageError, type Result } from '../errors.js';
-import { isRecordContext, type RecordContext } from './categories.js';
+import { ALLOWED_CATEGORIES, isRecordContext, type RecordContext } from './categories.js';
 
 export interface RecordInput {
   readonly context: RecordContext;
@@ -111,7 +111,12 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
           pageSize,
         });
       }
-      const matching = [...records.values()].filter((record) => record.context === context);
+      // Records are stored with whatever category they were created with, so
+      // leave out any whose category isn't allowed for the requested context.
+      const allowed = ALLOWED_CATEGORIES[context];
+      const matching = [...records.values()].filter(
+        (record) => record.context === context && allowed.includes(record.category),
+      );
       const start = (page - 1) * pageSize;
       return ok({
         items: matching.slice(start, start + pageSize),
