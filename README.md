@@ -20,7 +20,10 @@ does no I/O; callers own persistence and transport.
 - **Ledger** entries are append-only credits and debits; balances are derived
   from the entries.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
-  cancelling returns it; paying records a debit in the ledger.
+  cancelling returns it; paying records a debit in the ledger. If the bank
+  sends a paid payout back, `markReturned` puts the amount back in the wallet
+  and records a matching credit in the ledger; the payout stays `paid`, and
+  each payout can be returned only once (`NOT_RETURNABLE` otherwise).
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |

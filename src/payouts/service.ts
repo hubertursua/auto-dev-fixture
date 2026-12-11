@@ -7,6 +7,7 @@ import {
   type InsufficientFundsError,
   type InvalidAmountError,
   type InvalidTransitionError,
+  type NotReturnableError,
   type PayoutNotFoundError,
   type Result,
   type WalletNotFoundError,
@@ -21,6 +22,8 @@ export type RequestPayoutError =
 
 export type UpdatePayoutError = PayoutNotFoundError | InvalidTransitionError;
 
+export type ReturnPayoutError = PayoutNotFoundError | NotReturnableError;
+
 export interface PayoutService {
   /** Reserves `amount` from the wallet and creates a pending payout. */
   request(walletId: string, amount: number): Result<Payout, RequestPayoutError>;
@@ -34,6 +37,11 @@ export interface PayoutService {
   retry(payoutId: string): Result<Payout, UpdatePayoutError>;
   /** Cancels a payout that hasn't been paid and returns the reserved funds to the wallet. */
   cancel(payoutId: string): Result<Payout, UpdatePayoutError>;
+  /**
+   * Records that the bank sent a paid payout back: returns the amount to the wallet and credits
+   * the ledger. The payout stays paid. Each payout can be returned only once.
+   */
+  markReturned(payoutId: string): Result<Payout, ReturnPayoutError>;
   get(payoutId: string): Payout | undefined;
   /** Payouts that have not reached a terminal status, oldest first. */
   listOpen(): readonly Payout[];
@@ -52,6 +60,8 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   const clock = deps.clock ?? systemClock;
   const nextId = sequentialIds('po');
   const payouts = new Map<string, Payout>();
+  /** Paid payouts the bank has sent back. Their status stays `paid`, so this is what stops a second return. */
+  const returned = new Set<string>();
 
   const settle = (payout: Payout, to: PayoutStatus): void => {
     if (to === 'cancelled') {
@@ -129,6 +139,41 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
     markFailed: (payoutId) => move(payoutId, 'failed'),
     retry: (payoutId) => move(payoutId, 'pending'),
     cancel: (payoutId) => move(payoutId, 'cancelled'),
+
+    markReturned(payoutId) {
+      const payout = payouts.get(payoutId);
+      if (payout === undefined) {
+        return err({
+          code: 'PAYOUT_NOT_FOUND',
+          message: `payout ${payoutId} does not exist`,
+          payoutId,
+        });
+      }
+      if (payout.status !== 'paid' || returned.has(payoutId)) {
+        const reason = payout.status === 'paid' ? 'has already been returned' : 'has not been paid';
+        return err({
+          code: 'NOT_RETURNABLE',
+          message: `payout ${payoutId} ${reason}`,
+          payoutId,
+          status: payout.status,
+        });
+      }
+      const refund = wallets.deposit(payout.walletId, payout.amount);
+      if (!refund.ok) {
+        throw new Error(`could not refund payout ${payout.id}: ${refund.error.message}`);
+      }
+      const entry = ledger.append({
+        account: payout.walletId,
+        direction: 'credit',
+        amount: payout.amount,
+        description: `return of payout ${payout.id}`,
+      });
+      if (!entry.ok) {
+        throw new Error(`could not record return of payout ${payout.id}: ${entry.error.message}`);
+      }
+      returned.add(payoutId);
+      return ok(payout);
+    },
 
     get(payoutId) {
       return payouts.get(payoutId);
