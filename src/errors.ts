@@ -53,6 +53,11 @@ export interface InvalidTransitionError extends LibraryError<'INVALID_TRANSITION
   readonly to: string;
 }
 
+export interface NotAmendableError extends LibraryError<'NOT_AMENDABLE'> {
+  readonly payoutId: string;
+  readonly status: string;
+}
+
 export type InvalidDateError = LibraryError<'INVALID_DATE'>;
 
 export interface InvalidPageError extends LibraryError<'INVALID_PAGE'> {
