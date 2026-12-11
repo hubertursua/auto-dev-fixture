@@ -64,6 +64,12 @@ describe('payout status', () => {
     expect(canTransition('paid', 'processing')).toBe(false);
   });
 
+  it('does not move a paid payout anywhere', () => {
+    for (const to of PAYOUT_STATUSES) {
+      expect(transition(payout('paid'), to).ok).toBe(false);
+    }
+  });
+
   it('treats paid and cancelled as terminal', () => {
     expect(PAYOUT_STATUSES.filter(isTerminal)).toEqual(['paid', 'cancelled']);
   });
