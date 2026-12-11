@@ -32,7 +32,7 @@ export interface PayoutService {
   markFailed(payoutId: string): Result<Payout, UpdatePayoutError>;
   /** Puts a failed payout back to pending. */
   retry(payoutId: string): Result<Payout, UpdatePayoutError>;
-  /** Cancels the payout and returns the reserved funds to the wallet. */
+  /** Cancels a payout that hasn't been paid and returns the reserved funds to the wallet. */
   cancel(payoutId: string): Result<Payout, UpdatePayoutError>;
   get(payoutId: string): Payout | undefined;
   /** Payouts that have not reached a terminal status, oldest first. */
