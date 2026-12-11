@@ -1,3 +1,4 @@
+import type { AuditEventType, AuditLog } from '../audit/log.js';
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
 import {
@@ -44,6 +45,8 @@ export interface PayoutServiceDeps {
   readonly ledger: Ledger;
   readonly config?: Config;
   readonly clock?: Clock;
+  /** When set, requests and status changes are recorded here. */
+  readonly audit?: AuditLog;
 }
 
 export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
@@ -52,6 +55,19 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   const clock = deps.clock ?? systemClock;
   const nextId = sequentialIds('po');
   const payouts = new Map<string, Payout>();
+
+  const audited = (payout: Payout, type: AuditEventType): void => {
+    deps.audit?.record({ type, subject: payout.id, at: payout.updatedAt, amount: payout.amount });
+  };
+
+  const EVENT_FOR_STATUS: Readonly<Record<PayoutStatus, AuditEventType>> = {
+    pending: 'payout.retried',
+    approved: 'payout.approved',
+    processing: 'payout.processing',
+    paid: 'payout.paid',
+    failed: 'payout.failed',
+    cancelled: 'payout.cancelled',
+  };
 
   const settle = (payout: Payout, to: PayoutStatus): void => {
     if (to === 'cancelled') {
@@ -89,6 +105,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
     settle(current, to);
     const updated: Payout = Object.freeze({ ...next.value, updatedAt: clock() });
     payouts.set(payoutId, updated);
+    audited(updated, EVENT_FOR_STATUS[to]);
     return ok(updated);
   };
 
@@ -120,6 +137,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
         updatedAt: now,
       });
       payouts.set(payout.id, payout);
+      audited(payout, 'payout.requested');
       return ok(payout);
     },
 

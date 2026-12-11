@@ -1,3 +1,4 @@
+import type { AuditLog } from '../audit/log.js';
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
 import { err, ok, type InvalidPageError, type Result } from '../errors.js';
@@ -45,6 +46,8 @@ export interface RecordStore {
 export interface RecordStoreOptions {
   readonly config?: Config;
   readonly clock?: Clock;
+  /** When set, every created record is recorded here. */
+  readonly audit?: AuditLog;
 }
 
 function assertComplete(input: RecordInput): void {
@@ -78,6 +81,12 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
       createdAt: clock(),
     });
     records.set(record.id, record);
+    options.audit?.record({
+      type: 'record.created',
+      subject: record.id,
+      at: record.createdAt,
+      amount: record.amount,
+    });
     return record;
   };
 
