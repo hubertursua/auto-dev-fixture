@@ -62,6 +62,15 @@ describe('createRecord', () => {
     expect(store.get('rec_1')).toBeUndefined();
   });
 
+  it('throws for a category not allowed in the context', () => {
+    const store = createRecordStore({ clock });
+    expect(() => store.createRecord({ ...invoice, context: 'refund', category: 'goods' })).toThrow(
+      'category goods is not allowed for refund',
+    );
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.list('refund')).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
   it('throws for an unknown context', () => {
     const store = createRecordStore({ clock });
     const input = { ...invoice, context: 'payout' } as unknown as RecordInput;
@@ -83,6 +92,22 @@ describe('createRecords', () => {
       ['rec_1', 'INV-1001'],
       ['rec_2', 'RF-7'],
     ]);
+  });
+
+  it('creates nothing when one input has a disallowed category', () => {
+    const store = createRecordStore({ clock });
+    const refund: RecordInput = {
+      context: 'refund',
+      category: 'duplicate',
+      amount: 900,
+      reference: 'RF-7',
+    };
+    expect(() =>
+      store.createRecords([invoice, refund, { ...refund, category: 'shipping' }]),
+    ).toThrow('category shipping is not allowed for refund');
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+    expect(store.list('refund')).toMatchObject({ ok: true, value: { total: 0 } });
   });
 
   it('creates nothing when one input is incomplete', () => {
@@ -122,19 +147,6 @@ describe('list', () => {
   it('only lists records from the requested context', () => {
     const store = seeded(2);
     expect(store.list('adjustment')).toMatchObject({ ok: true, value: { total: 1 } });
-  });
-
-  it('leaves out records whose category is not allowed for the context', () => {
-    const store = createRecordStore({ clock });
-    store.createRecords([
-      { context: 'refund', category: 'duplicate', amount: 900, reference: 'RF-1' },
-      { context: 'refund', category: 'goods', amount: 400, reference: 'RF-2' },
-      { context: 'refund', category: 'not_received', amount: 300, reference: 'RF-3' },
-      { context: 'refund', category: 'shipping', amount: 200, reference: 'RF-4' },
-    ]);
-    const result = store.list('refund', { pageSize: 1, page: 2 });
-    expect(result).toMatchObject({ ok: true, value: { total: 2 } });
-    expect(result.ok && result.value.items.map((r) => r.reference)).toEqual(['RF-3']);
   });
 
   it('accepts the maximum page size and rejects one more or page 0', () => {

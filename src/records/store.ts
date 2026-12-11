@@ -54,6 +54,9 @@ function assertComplete(input: RecordInput): void {
   if (typeof input.category !== 'string' || input.category.trim() === '') {
     throw new Error('category is required');
   }
+  if (!listAllowedCategories(input.context).includes(input.category)) {
+    throw new Error(`category ${input.category} is not allowed for ${input.context}`);
+  }
   if (typeof input.reference !== 'string' || input.reference.trim() === '') {
     throw new Error('reference is required');
   }
