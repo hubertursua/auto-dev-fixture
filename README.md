@@ -21,8 +21,9 @@ does no I/O; callers own persistence and transport.
   from the entries.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
   cancelling returns it; paying records a debit in the ledger. If the bank
-  sends a paid payout back, `markReturned` cancels it, records a matching
-  credit in the ledger and returns the amount to the wallet.
+  sends a paid payout back, `markReturned` records a matching credit in the
+  ledger, returns the amount to the wallet and sets the payout's `returnedAt`;
+  the payout stays `paid`.
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |
@@ -33,11 +34,11 @@ does no I/O; callers own persistence and transport.
   | `paid`       | —                              |
   | `cancelled`  | —                              |
 
-  `cancelled` is terminal. `paid` is terminal for every move in the table
-  above — `cancel` refuses it — with one exception: `markReturned` moves a
-  `paid` payout to `cancelled`, once. Disallowed moves return
-  `INVALID_TRANSITION`; `markReturned` on anything but a `paid` payout returns
-  `NOT_RETURNABLE` with the payout's current `status`.
+  `paid` and `cancelled` are terminal: once a payout reaches either, its status
+  never changes again, even when it is returned. Disallowed moves return
+  `INVALID_TRANSITION`. `markReturned` on a payout that isn't `paid`, or that
+  has already been returned, returns `NOT_RETURNABLE` with the payout's
+  current `status`.
 
 - **The books balance.** For every wallet, the money deposited into it equals
   its available balance, plus the amounts its open payouts (`pending`,

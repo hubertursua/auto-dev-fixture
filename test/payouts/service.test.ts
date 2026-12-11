@@ -148,7 +148,7 @@ describe('payout service', () => {
       return id;
     };
 
-    it('cancels a paid payout, refunds the wallet and reverses the ledger debit', () => {
+    it('keeps the payout paid, refunds the wallet and reverses the ledger debit', () => {
       const id = paidOut(2_500);
       expect(balance()).toBe(7_500);
       expect(payouts.markReturned(id)).toEqual({
@@ -157,12 +157,14 @@ describe('payout service', () => {
           id,
           walletId: 'w1',
           amount: 2_500,
-          status: 'cancelled',
+          status: 'paid',
           requestedAt,
           updatedAt: requestedAt,
+          returnedAt: requestedAt,
         },
       });
-      expect(payouts.get(id)?.status).toBe('cancelled');
+      expect(payouts.get(id)?.status).toBe('paid');
+      expect(payouts.listOpen()).toEqual([]);
       expect(balance()).toBe(10_000);
       expect(ledger.entries('w1')).toMatchObject([
         { direction: 'debit', amount: 2_500, description: `payout ${id}` },
@@ -192,8 +194,14 @@ describe('payout service', () => {
       payouts.markReturned(id);
       expect(payouts.markReturned(id)).toMatchObject({
         ok: false,
-        error: { code: 'NOT_RETURNABLE', payoutId: id, status: 'cancelled' },
+        error: {
+          code: 'NOT_RETURNABLE',
+          payoutId: id,
+          status: 'paid',
+          message: `payout ${id} has already been returned`,
+        },
       });
+      expect(payouts.get(id)?.status).toBe('paid');
       expect(balance()).toBe(10_000);
       expect(ledger.entries('w1')).toHaveLength(2);
     });
@@ -239,13 +247,19 @@ describe('payout service', () => {
       });
     });
 
-    it('still does not let cancel touch a paid payout', () => {
+    it('does not let cancel touch a paid payout, returned or not', () => {
       const id = paidOut(2_500);
       expect(payouts.cancel(id)).toMatchObject({
         ok: false,
         error: { code: 'INVALID_TRANSITION', from: 'paid', to: 'cancelled' },
       });
       expect(balance()).toBe(7_500);
+      payouts.markReturned(id);
+      expect(payouts.cancel(id)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_TRANSITION', from: 'paid', to: 'cancelled' },
+      });
+      expect(balance()).toBe(10_000);
     });
   });
 });
