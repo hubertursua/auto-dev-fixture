@@ -18,7 +18,10 @@ does no I/O; callers own persistence and transport.
 - **Wallets** hold an available balance. `withdraw` returns
   `INSUFFICIENT_FUNDS` rather than going negative.
 - **Ledger** entries are append-only credits and debits; balances are derived
-  from the entries.
+  from the entries. `reverse(entryId)` appends an entry that cancels one out
+  (same account and amount, opposite direction); an entry can be reversed once
+  (`ALREADY_REVERSED`), a reversal can't be reversed
+  (`CANNOT_REVERSE_REVERSAL`), and unknown ids return `ENTRY_NOT_FOUND`.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
   cancelling returns it; paying records a debit in the ledger.
 
