@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { withOverrides } from '../../src/config.js';
 import { createLedger, type Ledger } from '../../src/ledger/ledger.js';
 import { createPayoutService, type PayoutService } from '../../src/payouts/service.js';
+import type { Payout } from '../../src/payouts/status.js';
 import { createWalletStore, type WalletStore } from '../../src/wallet/wallet.js';
 
 const requestedAt = new Date('2025-07-01T08:00:00Z');
@@ -137,5 +138,85 @@ describe('payout service', () => {
     payouts.markPaid(paid);
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
+  });
+
+  describe('listByWallet', () => {
+    beforeEach(() => {
+      wallets.open('w2');
+      wallets.deposit('w2', 10_000);
+    });
+
+    const requestedFrom = (walletId: string, amount: number): string => {
+      const result = payouts.request(walletId, amount);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value.id;
+    };
+
+    it('lists every payout from the wallet in request order, whatever its status', () => {
+      const first = requestedFrom('w1', 500);
+      requestedFrom('w2', 500);
+      const second = requestedFrom('w1', 600);
+      const third = requestedFrom('w1', 700);
+      // Move the oldest last so update order differs from request order.
+      payouts.cancel(second);
+      payouts.approve(third);
+      payouts.approve(first);
+      payouts.startProcessing(first);
+      payouts.markPaid(first);
+
+      expect(payouts.listByWallet('w1').map((p) => [p.id, p.status])).toEqual([
+        [first, 'paid'],
+        [second, 'cancelled'],
+        [third, 'approved'],
+      ]);
+    });
+
+    it('returns the current state of each payout', () => {
+      const id = requestedFrom('w1', 500);
+      payouts.approve(id);
+      expect(payouts.listByWallet('w1')).toEqual([payouts.get(id)]);
+    });
+
+    it('narrows to payouts currently in the given status', () => {
+      const a = requestedFrom('w1', 500);
+      const b = requestedFrom('w1', 500);
+      const c = requestedFrom('w1', 500);
+      requestedFrom('w2', 500);
+      payouts.approve(b);
+      payouts.startProcessing(b);
+      payouts.markFailed(b);
+      payouts.retry(b);
+
+      expect(payouts.listByWallet('w1', { status: 'pending' }).map((p) => p.id)).toEqual([a, b, c]);
+      payouts.approve(a);
+      expect(payouts.listByWallet('w1', { status: 'pending' }).map((p) => p.id)).toEqual([b, c]);
+      expect(payouts.listByWallet('w1', { status: 'approved' }).map((p) => p.id)).toEqual([a]);
+      expect(payouts.listByWallet('w1', { status: 'failed' })).toEqual([]);
+      expect(payouts.listByWallet('w1', {}).map((p) => p.id)).toEqual([a, b, c]);
+    });
+
+    it('returns an empty list for a wallet with no payouts or that does not exist', () => {
+      requestedFrom('w1', 500);
+      expect(payouts.listByWallet('w2')).toEqual([]);
+      expect(payouts.listByWallet('missing')).toEqual([]);
+      expect(payouts.listByWallet('missing', { status: 'pending' })).toEqual([]);
+    });
+
+    it('does not include rejected requests', () => {
+      payouts.request('w1', 99);
+      payouts.request('w1', 20_000);
+      expect(payouts.listByWallet('w1')).toEqual([]);
+    });
+
+    it('returns a new array on each call', () => {
+      const id = requestedFrom('w1', 500);
+      const list = payouts.listByWallet('w1');
+      expect(payouts.listByWallet('w1')).not.toBe(list);
+      const mutable = list as Payout[];
+      const [original] = mutable;
+      mutable.length = 0;
+      mutable.push({ ...original, id: 'po_fake' } as Payout);
+      expect(payouts.listByWallet('w1').map((p) => p.id)).toEqual([id]);
+    });
   });
 });
