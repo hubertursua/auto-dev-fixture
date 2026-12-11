@@ -1,3 +1,4 @@
+import { isBusinessDay, nextBusinessDay, toIsoDate } from '../calendar.js';
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
 import {
@@ -44,6 +45,20 @@ export interface PayoutServiceDeps {
   readonly ledger: Ledger;
   readonly config?: Config;
   readonly clock?: Clock;
+}
+
+/**
+ * `YYYY-MM-DD` on which a payout requested at `requestedAt` settles: the first
+ * business day after the day the request counts as made. See "Settlement date"
+ * in the README.
+ */
+function settlementDate(requestedAt: Date, config: Config): string {
+  const beforeCutoff = requestedAt.getUTCHours() < config.settlementCutoffHour;
+  const countsAsMadeOn =
+    beforeCutoff && isBusinessDay(requestedAt, config.holidays)
+      ? requestedAt
+      : nextBusinessDay(requestedAt, config.holidays);
+  return toIsoDate(nextBusinessDay(countsAsMadeOn, config.holidays));
 }
 
 export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
@@ -118,6 +133,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
         status: 'pending',
         requestedAt: now,
         updatedAt: now,
+        settlesOn: settlementDate(now, config),
       });
       payouts.set(payout.id, payout);
       return ok(payout);

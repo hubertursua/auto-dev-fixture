@@ -42,9 +42,80 @@ describe('payout service', () => {
         status: 'pending',
         requestedAt,
         updatedAt: requestedAt,
+        settlesOn: '2025-07-02',
       },
     });
     expect(balance()).toBe(6_000);
+  });
+
+  describe('settlement date', () => {
+    const settlesOn = (at: string, config = withOverrides()): string => {
+      const service = createPayoutService({ wallets, ledger, clock: () => new Date(at), config });
+      const result = service.request('w1', 100);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value.settlesOn;
+    };
+
+    it('settles the next business day when requested before the cutoff', () => {
+      expect(settlesOn('2025-07-01T14:59:59.999Z')).toBe('2025-07-02'); // Tuesday
+      expect(settlesOn('2025-07-01T00:00:00Z')).toBe('2025-07-02');
+    });
+
+    it('counts a request at or after the cutoff as made the next business day', () => {
+      expect(settlesOn('2025-07-01T15:00:00Z')).toBe('2025-07-03');
+      expect(settlesOn('2025-07-01T23:59:59Z')).toBe('2025-07-03');
+    });
+
+    it('rolls a late Friday or weekend request over to Monday', () => {
+      expect(settlesOn('2025-07-04T14:00:00Z')).toBe('2025-07-07'); // Friday, before cutoff
+      expect(settlesOn('2025-07-04T15:00:00Z')).toBe('2025-07-08'); // Friday, at cutoff
+      expect(settlesOn('2025-07-05T09:00:00Z')).toBe('2025-07-08'); // Saturday
+      expect(settlesOn('2025-07-06T09:00:00Z')).toBe('2025-07-08'); // Sunday
+    });
+
+    it('skips configured holidays', () => {
+      const holidays = withOverrides({ holidays: ['2025-07-04', '2025-07-07'] });
+      expect(settlesOn('2025-07-03T09:00:00Z', holidays)).toBe('2025-07-08'); // next day is a holiday
+      expect(settlesOn('2025-07-04T09:00:00Z', holidays)).toBe('2025-07-09'); // requested on a holiday
+    });
+
+    it('uses the configured cutoff hour', () => {
+      const early = withOverrides({ settlementCutoffHour: 9 });
+      expect(settlesOn('2025-07-01T08:59:59Z', early)).toBe('2025-07-02');
+      expect(settlesOn('2025-07-01T09:00:00Z', early)).toBe('2025-07-03');
+    });
+
+    it('keeps the settlement date through every later status change', () => {
+      let now = new Date('2025-07-01T08:00:00Z');
+      const service = createPayoutService({ wallets, ledger, clock: () => now });
+      const created = service.request('w1', 1_000);
+      if (!created.ok) throw new Error(created.error.message);
+      const id = created.value.id;
+      expect(created.value.settlesOn).toBe('2025-07-02');
+
+      const steps = [
+        () => service.approve(id),
+        () => service.startProcessing(id),
+        () => service.markFailed(id),
+        () => service.retry(id),
+        () => service.approve(id),
+        () => service.startProcessing(id),
+        () => service.markPaid(id),
+      ];
+      for (const step of steps) {
+        now = new Date(now.getTime() + 24 * 60 * 60 * 1000); // a day later, after the cutoff
+        expect(step()).toMatchObject({ ok: true, value: { settlesOn: '2025-07-02' } });
+      }
+
+      const cancelled = service.request('w1', 1_000);
+      if (!cancelled.ok) throw new Error(cancelled.error.message);
+      const expected = cancelled.value.settlesOn;
+      now = new Date('2025-07-20T18:00:00Z');
+      expect(service.cancel(cancelled.value.id)).toMatchObject({
+        ok: true,
+        value: { status: 'cancelled', settlesOn: expected },
+      });
+    });
   });
 
   it('accepts the minimum amount and rejects one unit less', () => {
