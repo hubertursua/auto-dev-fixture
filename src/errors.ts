@@ -53,6 +53,12 @@ export interface InvalidTransitionError extends LibraryError<'INVALID_TRANSITION
   readonly to: string;
 }
 
+/** A payout can only be returned by the bank while it is `paid`, and only once. */
+export interface NotReturnableError extends LibraryError<'NOT_RETURNABLE'> {
+  readonly payoutId: string;
+  readonly status: string;
+}
+
 export type InvalidDateError = LibraryError<'INVALID_DATE'>;
 
 export interface InvalidPageError extends LibraryError<'INVALID_PAGE'> {
