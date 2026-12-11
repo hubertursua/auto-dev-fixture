@@ -1,3 +1,5 @@
+import type { Config } from './config.js';
+
 /** `YYYY-MM-DD` of `date`'s UTC calendar day. */
 export function toIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -16,4 +18,20 @@ export function nextBusinessDay(date: Date, holidays: readonly string[] = []): D
     next.setUTCDate(next.getUTCDate() + 1);
   } while (!isBusinessDay(next, holidays));
   return next;
+}
+
+/**
+ * `YYYY-MM-DD` of the day a payout requested at `requestedAt` settles. See
+ * "Settlement date" in the README.
+ */
+export function settlementDate(
+  requestedAt: Date,
+  config: Pick<Config, 'settlementCutoffHour' | 'holidays'>,
+): string {
+  const { settlementCutoffHour, holidays } = config;
+  const madeOn =
+    isBusinessDay(requestedAt, holidays) && requestedAt.getUTCHours() < settlementCutoffHour
+      ? requestedAt
+      : nextBusinessDay(requestedAt, holidays);
+  return toIsoDate(nextBusinessDay(madeOn, holidays));
 }

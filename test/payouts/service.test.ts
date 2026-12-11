@@ -42,9 +42,56 @@ describe('payout service', () => {
         status: 'pending',
         requestedAt,
         updatedAt: requestedAt,
+        settlesOn: '2025-07-02',
       },
     });
     expect(balance()).toBe(6_000);
+  });
+
+  it('sets the settlement date from the configured cutoff and holidays', () => {
+    const friday = new Date('2025-07-11T14:00:00Z');
+    const configured = createPayoutService({
+      wallets,
+      ledger,
+      clock: () => friday,
+      config: withOverrides({ settlementCutoffHour: 12, holidays: ['2025-07-15'] }),
+    });
+    // 14:00 is past the 12:00 cutoff: counts as Mon 14th, Tue 15th is a holiday.
+    expect(configured.request('w1', 500)).toMatchObject({
+      ok: true,
+      value: { settlesOn: '2025-07-16' },
+    });
+  });
+
+  it('keeps the settlement date through every later status change', () => {
+    let now = new Date('2025-07-11T16:00:00Z'); // Friday, after the cutoff
+    const later = createPayoutService({ wallets, ledger, clock: () => now });
+    const first = later.request('w1', 1_000);
+    const second = later.request('w1', 1_000);
+    if (!first.ok || !second.ok) throw new Error('request failed');
+    expect(first.value.settlesOn).toBe('2025-07-15');
+
+    const steps = [
+      (id: string) => later.approve(id),
+      (id: string) => later.startProcessing(id),
+      (id: string) => later.markFailed(id),
+      (id: string) => later.retry(id),
+      (id: string) => later.approve(id),
+      (id: string) => later.startProcessing(id),
+      (id: string) => later.markPaid(id),
+    ];
+    for (const step of steps) {
+      now = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const moved = step(first.value.id);
+      expect(moved).toMatchObject({ ok: true, value: { settlesOn: '2025-07-15' } });
+    }
+    expect(later.get(first.value.id)).toMatchObject({ status: 'paid', settlesOn: '2025-07-15' });
+
+    now = new Date('2025-08-01T09:00:00Z');
+    expect(later.cancel(second.value.id)).toMatchObject({
+      ok: true,
+      value: { status: 'cancelled', settlesOn: '2025-07-15' },
+    });
   });
 
   it('accepts the minimum amount and rejects one unit less', () => {
