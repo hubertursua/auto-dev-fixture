@@ -21,6 +21,9 @@ does no I/O; callers own persistence and transport.
   from the entries.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
   cancelling returns it; paying records a debit in the ledger.
+  `amend(payoutId, amount)` changes the amount of a `pending` or `approved`
+  payout, reserving or returning the difference. In any other status it returns
+  `NOT_AMENDABLE`.
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |
