@@ -38,9 +38,9 @@ export interface PayoutService {
   /** Cancels a payout that hasn't been paid and returns the reserved funds to the wallet. */
   cancel(payoutId: string): Result<Payout, UpdatePayoutError>;
   /**
-   * Records that the bank sent a paid payout back: cancels it, returns the
-   * amount to the wallet and posts a matching credit to the ledger. Only a
-   * paid payout can be returned, and only once.
+   * Records that the bank sent a paid payout back: returns the amount to the
+   * wallet and posts a matching credit to the ledger. The payout stays `paid`.
+   * Only a paid payout can be returned, and only once.
    */
   markReturned(payoutId: string): Result<Payout, ReturnPayoutError>;
   get(payoutId: string): Payout | undefined;
@@ -61,6 +61,8 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   const clock = deps.clock ?? systemClock;
   const nextId = sequentialIds('po');
   const payouts = new Map<string, Payout>();
+  /** Ids of paid payouts the bank has sent back. Their status stays `paid`. */
+  const returned = new Set<string>();
 
   const settle = (payout: Payout, to: PayoutStatus): void => {
     if (to === 'cancelled') {
@@ -146,10 +148,13 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       if (current === undefined) {
         return err(notFound(payoutId));
       }
-      if (current.status !== 'paid') {
+      if (current.status !== 'paid' || returned.has(payoutId)) {
         return err({
           code: 'NOT_RETURNABLE',
-          message: `payout ${payoutId} is ${current.status}; only a paid payout can be returned`,
+          message:
+            current.status === 'paid'
+              ? `payout ${payoutId} has already been returned`
+              : `payout ${payoutId} is ${current.status}; only a paid payout can be returned`,
           payoutId,
           status: current.status,
         });
@@ -168,13 +173,8 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       if (!refund.ok) {
         throw new Error(`could not refund returned payout ${current.id}: ${refund.error.message}`);
       }
-      const updated: Payout = Object.freeze({
-        ...current,
-        status: 'cancelled',
-        updatedAt: clock(),
-      });
-      payouts.set(payoutId, updated);
-      return ok(updated);
+      returned.add(payoutId);
+      return ok(current);
     },
 
     get(payoutId) {
