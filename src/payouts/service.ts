@@ -37,6 +37,15 @@ export interface PayoutService {
   get(payoutId: string): Payout | undefined;
   /** Payouts that have not reached a terminal status, oldest first. */
   listOpen(): readonly Payout[];
+  /**
+   * Every payout requested from the wallet, oldest first; with `status`, only those in that
+   * status now. Empty if the wallet has none or does not exist.
+   */
+  listByWallet(walletId: string, options?: ListByWalletOptions): readonly Payout[];
+}
+
+export interface ListByWalletOptions {
+  readonly status?: PayoutStatus;
 }
 
 export interface PayoutServiceDeps {
@@ -136,6 +145,14 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
 
     listOpen() {
       return [...payouts.values()].filter((payout) => !isTerminal(payout.status));
+    },
+
+    listByWallet(walletId, { status } = {}) {
+      // A Map keeps insertion order across updates, so this is request order.
+      return [...payouts.values()].filter(
+        (payout) =>
+          payout.walletId === walletId && (status === undefined || payout.status === status),
+      );
     },
   };
 }
