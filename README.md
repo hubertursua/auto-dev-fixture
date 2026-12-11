@@ -34,6 +34,15 @@ does no I/O; callers own persistence and transport.
   `paid` and `cancelled` are terminal: once a payout reaches either, its status
   never changes again. Disallowed moves return `INVALID_TRANSITION`.
 
+- **Business days** are Monday to Friday, by the UTC calendar, except the
+  dates listed in `config.holidays` (`src/calendar.ts`).
+- **Settlement date**: the business day a payout's money is due to arrive,
+  fixed when the payout is requested. A request counts as made on the day it
+  is requested (UTC) if that is a business day and the request comes before
+  the cutoff (`config.settlementCutoffHour`, 15:00 UTC by default). A request
+  at or after the cutoff, or on a day that isn't a business day, counts as
+  made on the next business day. The payout settles on the first business
+  day after the day its request counts as made.
 - **Expiry windows** (`validateExpiry`) take an `issuedAt` and an `expiresAt`
   (a `Date` or an ISO 8601 string); `expiresAt` must be after `issuedAt`.
 - **Configuration** lives in `src/config.ts`: `defaultConfig` plus
