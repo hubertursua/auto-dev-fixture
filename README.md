@@ -20,7 +20,9 @@ does no I/O; callers own persistence and transport.
 - **Ledger** entries are append-only credits and debits; balances are derived
   from the entries.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
-  cancelling returns it; paying records a debit in the ledger.
+  cancelling returns it; paying records a debit in the ledger. A `pending` or
+  `approved` payout's amount can be changed with `amend`, which reserves or
+  returns the difference; other statuses return `NOT_AMENDABLE`.
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |
