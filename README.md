@@ -21,9 +21,10 @@ does no I/O; callers own persistence and transport.
   from the entries.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
   cancelling returns it; paying records a debit in the ledger. Amounts below
-  `minPayoutAmount` are refused with `BELOW_MINIMUM_PAYOUT`; when
-  `payoutLimit` is set, amounts above it are refused with
-  `PAYOUT_LIMIT_EXCEEDED` (unset means no limit).
+  `minPayoutAmount` are refused with `BELOW_MINIMUM_PAYOUT`. `payoutLimit`
+  caps the total each wallet can request in payouts per UTC day (cancelled
+  payouts don't count); a request that would go over it is refused with
+  `PAYOUT_LIMIT_EXCEEDED`. When `payoutLimit` is unset there is no limit.
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |
