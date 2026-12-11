@@ -7,6 +7,7 @@ import {
   type InsufficientFundsError,
   type InvalidAmountError,
   type InvalidTransitionError,
+  type PayoutLimitExceededError,
   type PayoutNotFoundError,
   type Result,
   type WalletNotFoundError,
@@ -17,12 +18,19 @@ import type { WalletStore } from '../wallet/wallet.js';
 import { isTerminal, transition, type Payout, type PayoutStatus } from './status.js';
 
 export type RequestPayoutError =
-  InvalidAmountError | BelowMinimumPayoutError | WalletNotFoundError | InsufficientFundsError;
+  | InvalidAmountError
+  | BelowMinimumPayoutError
+  | PayoutLimitExceededError
+  | WalletNotFoundError
+  | InsufficientFundsError;
 
 export type UpdatePayoutError = PayoutNotFoundError | InvalidTransitionError;
 
 export interface PayoutService {
-  /** Reserves `amount` from the wallet and creates a pending payout. */
+  /**
+   * Reserves `amount` from the wallet and creates a pending payout. Amounts
+   * above `config.payoutLimit`, when set, are refused with `PAYOUT_LIMIT_EXCEEDED`.
+   */
   request(walletId: string, amount: number): Result<Payout, RequestPayoutError>;
   approve(payoutId: string): Result<Payout, UpdatePayoutError>;
   startProcessing(payoutId: string): Result<Payout, UpdatePayoutError>;
@@ -103,6 +111,14 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
           code: 'BELOW_MINIMUM_PAYOUT',
           message: `payouts must be at least ${String(config.minPayoutAmount)}, got ${String(valid.value)}`,
           minimum: config.minPayoutAmount,
+          requested: valid.value,
+        });
+      }
+      if (config.payoutLimit !== undefined && valid.value > config.payoutLimit) {
+        return err({
+          code: 'PAYOUT_LIMIT_EXCEEDED',
+          message: `payouts must be at most ${String(config.payoutLimit)}, got ${String(valid.value)}`,
+          limit: config.payoutLimit,
           requested: valid.value,
         });
       }

@@ -1,4 +1,7 @@
-/** Library-wide settings. Every field has a default in {@link defaultConfig}. */
+/**
+ * Library-wide settings. Every required field has a default in
+ * {@link defaultConfig}; optional fields are unset by default.
+ */
 export interface Config {
   /** Page size used by list operations when the caller does not pass one. */
   readonly defaultPageSize: number;
@@ -6,6 +9,11 @@ export interface Config {
   readonly maxPageSize: number;
   /** Smallest payout amount, in minor units, that can be requested. */
   readonly minPayoutAmount: number;
+  /**
+   * Largest payout amount, in minor units, that can be requested. When unset
+   * there is no limit.
+   */
+  readonly payoutLimit?: number;
 }
 
 export const defaultConfig: Config = Object.freeze({
