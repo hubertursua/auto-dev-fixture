@@ -6,6 +6,11 @@ export interface Config {
   readonly maxPageSize: number;
   /** Smallest payout amount, in minor units, that can be requested. */
   readonly minPayoutAmount: number;
+  /**
+   * Largest payout amount, in minor units, that can be requested. When unset
+   * (the default) there is no limit.
+   */
+  readonly payoutLimit?: number | undefined;
 }
 
 export const defaultConfig: Config = Object.freeze({
