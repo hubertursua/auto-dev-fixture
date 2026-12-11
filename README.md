@@ -34,6 +34,11 @@ does no I/O; callers own persistence and transport.
   `paid` and `cancelled` are terminal: once a payout reaches either, its status
   never changes again. Disallowed moves return `INVALID_TRANSITION`.
 
+  `request` rejects amounts below `minPayoutAmount` with
+  `BELOW_MINIMUM_PAYOUT` and, when `payoutLimit` is set, amounts above it with
+  `PAYOUT_LIMIT_EXCEEDED` (which carries the `limit`). With no `payoutLimit`
+  there is no upper bound.
+
 - **Expiry windows** (`validateExpiry`) take an `issuedAt` and an `expiresAt`
   (a `Date` or an ISO 8601 string); `expiresAt` must be after `issuedAt`.
 - **Configuration** lives in `src/config.ts`: `defaultConfig` plus
