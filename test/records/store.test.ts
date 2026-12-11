@@ -62,6 +62,30 @@ describe('createRecord', () => {
     expect(store.get('rec_1')).toBeUndefined();
   });
 
+  it.each([
+    ['refund', 'goods'],
+    ['refund', 'shipping'],
+    ['invoice', 'duplicate'],
+    ['refund', 'Duplicate'],
+    ['refund', 'duplicate '],
+  ] as const)('throws for a %s record with category %j', (context, category) => {
+    const store = createRecordStore({ clock });
+    expect(() => store.createRecord({ ...invoice, context, category })).toThrow(
+      `category "${category}" is not allowed for ${context}`,
+    );
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.list(context)).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
+  it('accepts every allowed category for every context', () => {
+    const store = createRecordStore({ clock });
+    for (const context of RECORD_CONTEXTS) {
+      for (const category of listAllowedCategories(context)) {
+        expect(store.createRecord({ ...invoice, context, category }).category).toBe(category);
+      }
+    }
+  });
+
   it('throws for an unknown context', () => {
     const store = createRecordStore({ clock });
     const input = { ...invoice, context: 'payout' } as unknown as RecordInput;
@@ -89,6 +113,25 @@ describe('createRecords', () => {
     const store = createRecordStore({ clock });
     expect(() => store.createRecords([invoice, { ...invoice, reference: '' }])).toThrow();
     expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
+  it('creates nothing when one category is not allowed for its context', () => {
+    const store = createRecordStore({ clock });
+    const goodRefund: RecordInput = {
+      context: 'refund',
+      category: 'duplicate',
+      amount: 900,
+      reference: 'RF-1',
+    };
+    const badRefund: RecordInput = { ...goodRefund, category: 'goods', reference: 'RF-2' };
+    expect(() => store.createRecords([invoice, goodRefund, badRefund])).toThrow(
+      'category "goods" is not allowed for refund',
+    );
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+    expect(store.list('refund')).toMatchObject({ ok: true, value: { total: 0 } });
+    // No ids were consumed by the rejected batch.
+    expect(store.createRecord(invoice).id).toBe('rec_1');
   });
 });
 
