@@ -69,6 +69,93 @@ describe('payout service', () => {
     expect(strict.request('w1', 1_000).ok).toBe(true);
   });
 
+  it('has no daily limit by default', () => {
+    for (let i = 0; i < 10; i++) {
+      expect(payouts.request('w1', 1_000).ok).toBe(true);
+    }
+    expect(balance()).toBe(0);
+  });
+
+  describe('daily payout limit', () => {
+    let now: Date;
+    let limited: PayoutService;
+
+    beforeEach(() => {
+      now = new Date('2025-07-01T08:00:00Z');
+      wallets.open('w2');
+      wallets.deposit('w2', 10_000);
+      limited = createPayoutService({
+        wallets,
+        ledger,
+        clock: () => now,
+        config: withOverrides({ payoutLimit: 5_000 }),
+      });
+    });
+
+    it('allows payouts up to the limit and refuses one unit more', () => {
+      expect(limited.request('w1', 3_000).ok).toBe(true);
+      expect(limited.request('w1', 2_000).ok).toBe(true);
+      expect(limited.request('w1', 100)).toEqual({
+        ok: false,
+        error: {
+          code: 'PAYOUT_LIMIT_EXCEEDED',
+          message: 'wallet w1 has requested 5000 of its daily payout limit of 5000, cannot add 100',
+          limit: 5_000,
+          alreadyRequested: 5_000,
+          requested: 100,
+        },
+      });
+      expect(balance()).toBe(5_000);
+      expect(limited.listOpen()).toHaveLength(2);
+    });
+
+    it('refuses a single payout over the limit', () => {
+      expect(limited.request('w1', 5_001)).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_LIMIT_EXCEEDED', limit: 5_000, alreadyRequested: 0 },
+      });
+      expect(balance()).toBe(10_000);
+    });
+
+    it('counts each wallet separately', () => {
+      expect(limited.request('w1', 5_000).ok).toBe(true);
+      expect(limited.request('w2', 5_000).ok).toBe(true);
+    });
+
+    it('resets at the start of the next UTC day', () => {
+      now = new Date('2025-07-01T23:59:59.999Z');
+      expect(limited.request('w1', 5_000).ok).toBe(true);
+      expect(limited.request('w1', 100).ok).toBe(false);
+      now = new Date('2025-07-02T00:00:00Z');
+      expect(limited.request('w1', 5_000).ok).toBe(true);
+    });
+
+    it('does not count cancelled payouts', () => {
+      const result = limited.request('w1', 5_000);
+      if (!result.ok) throw new Error(result.error.message);
+      limited.cancel(result.value.id);
+      expect(limited.request('w1', 5_000).ok).toBe(true);
+    });
+
+    it('counts paid and failed payouts, and a retry does not count twice', () => {
+      const paid = limited.request('w1', 2_000);
+      const failed = limited.request('w1', 2_000);
+      if (!paid.ok || !failed.ok) throw new Error('setup failed');
+      for (const id of [paid.value.id, failed.value.id]) {
+        limited.approve(id);
+        limited.startProcessing(id);
+      }
+      limited.markPaid(paid.value.id);
+      limited.markFailed(failed.value.id);
+      limited.retry(failed.value.id);
+      expect(limited.request('w1', 1_001)).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_LIMIT_EXCEEDED', alreadyRequested: 4_000 },
+      });
+      expect(limited.request('w1', 1_000).ok).toBe(true);
+    });
+  });
+
   it('passes wallet errors through without creating a payout', () => {
     expect(payouts.request('w1', 10_001)).toMatchObject({
       ok: false,

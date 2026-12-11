@@ -1,4 +1,7 @@
-/** Library-wide settings. Every field has a default in {@link defaultConfig}. */
+/**
+ * Library-wide settings. Every required field has a default in
+ * {@link defaultConfig}; optional fields are off unless set.
+ */
 export interface Config {
   /** Page size used by list operations when the caller does not pass one. */
   readonly defaultPageSize: number;
@@ -6,6 +9,11 @@ export interface Config {
   readonly maxPageSize: number;
   /** Smallest payout amount, in minor units, that can be requested. */
   readonly minPayoutAmount: number;
+  /**
+   * Most a single wallet may request in payouts per UTC day, in minor units.
+   * Cancelled payouts do not count. When unset there is no limit.
+   */
+  readonly payoutLimit?: number;
 }
 
 export const defaultConfig: Config = Object.freeze({
