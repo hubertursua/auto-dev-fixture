@@ -124,6 +124,19 @@ describe('list', () => {
     expect(store.list('adjustment')).toMatchObject({ ok: true, value: { total: 1 } });
   });
 
+  it('leaves out records whose category is not allowed for the context', () => {
+    const store = createRecordStore({ clock });
+    store.createRecords([
+      { context: 'refund', category: 'duplicate', amount: 900, reference: 'RF-1' },
+      { context: 'refund', category: 'goods', amount: 400, reference: 'RF-2' },
+      { context: 'refund', category: 'not_received', amount: 300, reference: 'RF-3' },
+      { context: 'refund', category: 'shipping', amount: 200, reference: 'RF-4' },
+    ]);
+    const result = store.list('refund', { pageSize: 1, page: 2 });
+    expect(result).toMatchObject({ ok: true, value: { total: 2 } });
+    expect(result.ok && result.value.items.map((r) => r.reference)).toEqual(['RF-3']);
+  });
+
   it('accepts the maximum page size and rejects one more or page 0', () => {
     const store = seeded(1, withOverrides({ maxPageSize: 10 }));
     expect(store.list('invoice', { pageSize: 10 }).ok).toBe(true);
