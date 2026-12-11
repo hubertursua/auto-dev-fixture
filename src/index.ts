@@ -16,6 +16,7 @@ export type {
 export { defaultConfig, withOverrides } from './config.js';
 export type { Config } from './config.js';
 
+export { isBusinessDay, nextBusinessDay, toIsoDate } from './calendar.js';
 export { systemClock, sequentialIds } from './clock.js';
 export type { Clock } from './clock.js';
 
