@@ -124,6 +124,36 @@ describe('list', () => {
     expect(store.list('adjustment')).toMatchObject({ ok: true, value: { total: 1 } });
   });
 
+  it('leaves out records whose category is not allowed for their context', () => {
+    const store = createRecordStore({ clock, config: withOverrides({ defaultPageSize: 2 }) });
+    store.createRecords([
+      { context: 'refund', category: 'goods', amount: 100, reference: 'RF-1' },
+      { context: 'refund', category: 'duplicate', amount: 200, reference: 'RF-2' },
+      { context: 'refund', category: 'shipping', amount: 300, reference: 'RF-3' },
+      { context: 'refund', category: 'not_received', amount: 400, reference: 'RF-4' },
+      { context: 'refund', category: 'fee', amount: 500, reference: 'RF-5' },
+      { context: 'refund', category: 'fraudulent', amount: 600, reference: 'RF-6' },
+    ]);
+
+    const first = store.list('refund');
+    expect(first).toMatchObject({ ok: true, value: { page: 1, pageSize: 2, total: 3 } });
+    expect(first.ok && first.value.items.map((r) => r.reference)).toEqual(['RF-2', 'RF-4']);
+
+    const second = store.list('refund', { page: 2 });
+    expect(second.ok && second.value.items.map((r) => r.reference)).toEqual(['RF-6']);
+  });
+
+  it('applies the allowed categories of the requested context', () => {
+    const store = createRecordStore({ clock });
+    store.createRecords([
+      { context: 'invoice', category: 'duplicate', amount: 100, reference: 'INV-X' },
+      { context: 'adjustment', category: 'goods', amount: 100, reference: 'ADJ-X' },
+      { context: 'adjustment', category: 'Fee', amount: 100, reference: 'ADJ-Y' },
+    ]);
+    expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0, items: [] } });
+    expect(store.list('adjustment')).toMatchObject({ ok: true, value: { total: 0, items: [] } });
+  });
+
   it('accepts the maximum page size and rejects one more or page 0', () => {
     const store = seeded(1, withOverrides({ maxPageSize: 10 }));
     expect(store.list('invoice', { pageSize: 10 }).ok).toBe(true);
