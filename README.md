@@ -33,6 +33,8 @@ does no I/O; callers own persistence and transport.
 
   `paid` and `cancelled` are terminal: once a payout reaches either, its status
   never changes again. Disallowed moves return `INVALID_TRANSITION`.
+  `listByWallet(walletId, { status })` returns a wallet's payouts, oldest
+  first, optionally only those in one status.
 
 - **Expiry windows** (`validateExpiry`) take an `issuedAt` and an `expiresAt`
   (a `Date` or an ISO 8601 string); `expiresAt` must be after `issuedAt`.
