@@ -43,6 +43,11 @@ export interface PayoutNotFoundError extends LibraryError<'PAYOUT_NOT_FOUND'> {
   readonly payoutId: string;
 }
 
+export interface NotReturnableError extends LibraryError<'NOT_RETURNABLE'> {
+  readonly payoutId: string;
+  readonly status: string;
+}
+
 export interface BelowMinimumPayoutError extends LibraryError<'BELOW_MINIMUM_PAYOUT'> {
   readonly minimum: number;
   readonly requested: number;
