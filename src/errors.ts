@@ -48,8 +48,12 @@ export interface BelowMinimumPayoutError extends LibraryError<'BELOW_MINIMUM_PAY
   readonly requested: number;
 }
 
+/** A payout would take the wallet's total for the day above `config.payoutLimit`. */
 export interface PayoutLimitExceededError extends LibraryError<'PAYOUT_LIMIT_EXCEEDED'> {
+  /** The daily limit per wallet. */
   readonly limit: number;
+  /** Amount already requested from the wallet today, excluding cancelled payouts. */
+  readonly used: number;
   readonly requested: number;
 }
 
