@@ -66,4 +66,113 @@ describe('ledger', () => {
     expect(ledger.balance('a')).toBe(380);
     expect(ledger.balance('b')).toBe(0);
   });
+
+  describe('reverse', () => {
+    it('appends an opposite entry for the same account and amount', () => {
+      let tick = 0;
+      const ledger = createLedger({
+        clock: () => new Date(Date.UTC(2025, 2, 1, 12, 0, tick++)),
+      });
+      ledger.append({ account: 'a', direction: 'credit', amount: 100, description: 'top up' });
+      ledger.append({ account: 'b', direction: 'debit', amount: 30, description: 'fee' });
+
+      expect(ledger.reverse('ent_1')).toEqual({
+        ok: true,
+        value: {
+          id: 'ent_3',
+          sequence: 3,
+          account: 'a',
+          direction: 'debit',
+          amount: 100,
+          description: 'reversal of ent_1',
+          postedAt: new Date('2025-03-01T12:00:02Z'),
+        },
+      });
+      expect(ledger.reverse('ent_2')).toMatchObject({
+        ok: true,
+        value: { id: 'ent_4', sequence: 4, account: 'b', direction: 'credit', amount: 30 },
+      });
+      expect(ledger.balance('a')).toBe(0);
+      expect(ledger.balance('b')).toBe(0);
+      expect(ledger.entries()).toHaveLength(4);
+    });
+
+    it('leaves the original entry unchanged', () => {
+      const ledger = createLedger({ clock });
+      ledger.append({ account: 'a', direction: 'credit', amount: 100, description: 'top up' });
+      const before = ledger.entries()[0];
+      const result = ledger.reverse('ent_1');
+      expect(result.ok).toBe(true);
+      expect(ledger.entries()[0]).toBe(before);
+      expect(ledger.entries()[0]).toMatchObject({ direction: 'credit', description: 'top up' });
+      if (result.ok) {
+        expect(Object.isFrozen(result.value)).toBe(true);
+      }
+    });
+
+    it('rejects reversing an entry twice', () => {
+      const ledger = createLedger({ clock });
+      ledger.append({ account: 'a', direction: 'credit', amount: 100, description: '' });
+      ledger.reverse('ent_1');
+      const result = ledger.reverse('ent_1');
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          code: 'ALREADY_REVERSED',
+          message: expect.any(String) as unknown,
+          entryId: 'ent_1',
+        },
+      });
+      expect(ledger.entries()).toHaveLength(2);
+    });
+
+    it('rejects reversing a reversal', () => {
+      const ledger = createLedger({ clock });
+      ledger.append({ account: 'a', direction: 'credit', amount: 100, description: '' });
+      ledger.reverse('ent_1');
+      const result = ledger.reverse('ent_2');
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          code: 'CANNOT_REVERSE_REVERSAL',
+          message: expect.any(String) as unknown,
+          entryId: 'ent_2',
+        },
+      });
+      expect(ledger.entries()).toHaveLength(2);
+    });
+
+    it('treats an appended entry described like a reversal as an ordinary entry', () => {
+      const ledger = createLedger({ clock });
+      ledger.append({ account: 'a', direction: 'credit', amount: 5, description: 'reversal of x' });
+      expect(ledger.reverse('ent_1')).toMatchObject({ ok: true, value: { id: 'ent_2' } });
+    });
+
+    it('rejects an unknown entry id', () => {
+      const ledger = createLedger({ clock });
+      ledger.append({ account: 'a', direction: 'credit', amount: 100, description: '' });
+      const result = ledger.reverse('ent_9');
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          code: 'ENTRY_NOT_FOUND',
+          message: expect.any(String) as unknown,
+          entryId: 'ent_9',
+        },
+      });
+      expect(ledger.entries()).toHaveLength(1);
+    });
+
+    it('does not consume an id or sequence when it fails', () => {
+      const ledger = createLedger({ clock });
+      ledger.reverse('ent_1');
+      const appended = ledger.append({
+        account: 'a',
+        direction: 'credit',
+        amount: 1,
+        description: '',
+      });
+      expect(appended).toMatchObject({ ok: true, value: { id: 'ent_1', sequence: 1 } });
+    });
+  });
 });
