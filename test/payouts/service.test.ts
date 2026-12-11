@@ -42,9 +42,62 @@ describe('payout service', () => {
         status: 'pending',
         requestedAt,
         updatedAt: requestedAt,
+        settlesOn: '2025-07-02',
       },
     });
     expect(balance()).toBe(6_000);
+  });
+
+  it('sets the settlement date from the request time and the configured calendar', () => {
+    const at = (iso: string) => () => new Date(iso);
+    const service = (iso: string, config = withOverrides()) =>
+      createPayoutService({ wallets, ledger, clock: at(iso), config });
+    const settlesOn = (result: ReturnType<PayoutService['request']>) =>
+      result.ok ? result.value.settlesOn : result.error.code;
+
+    expect(settlesOn(service('2025-07-01T15:00:00Z').request('w1', 100))).toBe('2025-07-03');
+    expect(settlesOn(service('2025-07-04T16:00:00Z').request('w1', 100))).toBe('2025-07-08');
+    expect(
+      settlesOn(
+        service(
+          '2025-07-03T15:30:00Z',
+          withOverrides({ settlementCutoffHour: 16, holidays: ['2025-07-04'] }),
+        ).request('w1', 100),
+      ),
+    ).toBe('2025-07-07');
+  });
+
+  it('keeps the settlement date through every later status change', () => {
+    let now = requestedAt;
+    const moving = createPayoutService({ wallets, ledger, clock: () => now });
+    const request = moving.request('w1', 1_000);
+    if (!request.ok) throw new Error(request.error.message);
+    const id = request.value.id;
+    expect(request.value.settlesOn).toBe('2025-07-02');
+
+    const later = [
+      () => moving.approve(id),
+      () => moving.startProcessing(id),
+      () => moving.markFailed(id),
+      () => moving.retry(id),
+      () => moving.approve(id),
+      () => moving.startProcessing(id),
+      () => moving.markPaid(id),
+    ];
+    for (const [day, step] of later.entries()) {
+      now = new Date(Date.UTC(2025, 6, 7 + day, 18)); // later days, after the cutoff
+      expect(step()).toMatchObject({ ok: true, value: { settlesOn: '2025-07-02' } });
+    }
+    expect(moving.get(id)).toMatchObject({ status: 'paid', settlesOn: '2025-07-02' });
+
+    const cancelled = moving.request('w1', 1_000);
+    if (!cancelled.ok) throw new Error(cancelled.error.message);
+    expect(cancelled.value.settlesOn).toBe('2025-07-15'); // requested Sunday 07-13, 18:00
+    now = new Date('2025-07-20T10:00:00Z');
+    expect(moving.cancel(cancelled.value.id)).toMatchObject({
+      ok: true,
+      value: { status: 'cancelled', settlesOn: '2025-07-15' },
+    });
   });
 
   it('accepts the minimum amount and rejects one unit less', () => {
