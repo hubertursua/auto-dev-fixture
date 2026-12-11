@@ -20,7 +20,10 @@ does no I/O; callers own persistence and transport.
 - **Ledger** entries are append-only credits and debits; balances are derived
   from the entries.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
-  cancelling returns it; paying records a debit in the ledger.
+  cancelling returns it; paying records a debit in the ledger. When
+  `payoutLimit` is configured, a wallet's payouts requested in one UTC calendar
+  day (cancelled ones excluded) may not add up to more than it; a request that
+  would go over returns `PAYOUT_LIMIT_EXCEEDED`.
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |
@@ -38,6 +41,8 @@ does no I/O; callers own persistence and transport.
   (a `Date` or an ISO 8601 string); `expiresAt` must be after `issuedAt`.
 - **Configuration** lives in `src/config.ts`: `defaultConfig` plus
   `withOverrides(partial)`. Stores and services accept a `config` option.
+  `payoutLimit` (daily, per wallet, in minor units) is optional and has no
+  default: when unset there is no limit.
 
 Time and ids are injected (`clock` option, sequential ids), so behaviour is
 deterministic in tests.

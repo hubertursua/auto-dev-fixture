@@ -6,6 +6,11 @@ export interface Config {
   readonly maxPageSize: number;
   /** Smallest payout amount, in minor units, that can be requested. */
   readonly minPayoutAmount: number;
+  /**
+   * Most a wallet may request in payouts per UTC calendar day, in minor units.
+   * Cancelled payouts do not count towards it. When unset there is no limit.
+   */
+  readonly payoutLimit?: number;
 }
 
 export const defaultConfig: Config = Object.freeze({
