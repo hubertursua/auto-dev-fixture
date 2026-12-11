@@ -61,6 +61,7 @@ describe('payout status', () => {
 
   it('does not reopen a paid payout', () => {
     expect(canTransition('paid', 'pending')).toBe(false);
+    expect(canTransition('paid', 'cancelled')).toBe(false);
     expect(canTransition('paid', 'processing')).toBe(false);
   });
 
