@@ -42,9 +42,66 @@ describe('payout service', () => {
         status: 'pending',
         requestedAt,
         updatedAt: requestedAt,
+        settlesOn: '2025-07-02',
       },
     });
     expect(balance()).toBe(6_000);
+  });
+
+  it('settles a request made at the cutoff a business day later', () => {
+    const atCutoff = createPayoutService({
+      wallets,
+      ledger,
+      clock: () => new Date('2025-07-01T15:00:00Z'),
+    });
+    expect(atCutoff.request('w1', 500)).toMatchObject({
+      ok: true,
+      value: { settlesOn: '2025-07-03' },
+    });
+  });
+
+  it('uses the configured cutoff and holidays for the settlement date', () => {
+    const configured = createPayoutService({
+      wallets,
+      ledger,
+      clock,
+      config: withOverrides({ settlementCutoffHour: 8, holidays: ['2025-07-02'] }),
+    });
+    // 08:00 is at the cutoff, so the request counts as made on Thursday (Wednesday is a holiday).
+    expect(configured.request('w1', 500)).toMatchObject({
+      ok: true,
+      value: { settlesOn: '2025-07-04' },
+    });
+  });
+
+  it('keeps the settlement date through every later status change', () => {
+    let now = new Date('2025-07-01T08:00:00Z');
+    const moving = createPayoutService({ wallets, ledger, clock: () => now });
+    const later = (): void => {
+      now = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+    };
+    const first = moving.request('w1', 1_000);
+    const second = moving.request('w1', 1_000);
+    if (!first.ok || !second.ok) throw new Error('request failed');
+    const steps = [
+      () => moving.approve(first.value.id),
+      () => moving.startProcessing(first.value.id),
+      () => moving.markFailed(first.value.id),
+      () => moving.retry(first.value.id),
+      () => moving.approve(first.value.id),
+      () => moving.startProcessing(first.value.id),
+      () => moving.markPaid(first.value.id),
+      () => moving.cancel(second.value.id),
+    ];
+    for (const step of steps) {
+      later();
+      expect(step()).toMatchObject({ ok: true, value: { settlesOn: '2025-07-02' } });
+    }
+    expect(moving.get(first.value.id)).toMatchObject({ status: 'paid', settlesOn: '2025-07-02' });
+    expect(moving.get(second.value.id)).toMatchObject({
+      status: 'cancelled',
+      settlesOn: '2025-07-02',
+    });
   });
 
   it('accepts the minimum amount and rejects one unit less', () => {
