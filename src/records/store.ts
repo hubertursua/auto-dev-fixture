@@ -54,6 +54,9 @@ function assertComplete(input: RecordInput): void {
   if (typeof input.category !== 'string' || input.category.trim() === '') {
     throw new Error('category is required');
   }
+  if (!ALLOWED_CATEGORIES[input.context].includes(input.category)) {
+    throw new Error(`category "${input.category}" is not allowed for ${input.context} records`);
+  }
   if (typeof input.reference !== 'string' || input.reference.trim() === '') {
     throw new Error('reference is required');
   }
@@ -111,8 +114,8 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
           pageSize,
         });
       }
-      // Records are stored with whatever category they were created with, so
-      // leave out any whose category isn't allowed for the requested context.
+      // Creation already rejects disallowed categories; filtering here as well
+      // keeps such records out of listings if one ever reaches the store.
       const allowed = ALLOWED_CATEGORIES[context];
       const matching = [...records.values()].filter(
         (record) => record.context === context && allowed.includes(record.category),
