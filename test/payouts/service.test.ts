@@ -138,4 +138,57 @@ describe('payout service', () => {
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
   });
+
+  describe('listing by wallet', () => {
+    const ids = (...args: Parameters<PayoutService['listByWallet']>): string[] =>
+      payouts.listByWallet(...args).map((p) => p.id);
+
+    beforeEach(() => {
+      wallets.open('w2');
+      wallets.deposit('w2', 10_000);
+    });
+
+    it('returns every payout from that wallet, whatever its status, oldest first', () => {
+      const paid = requested(500);
+      payouts.request('w2', 500);
+      const cancelled = requested(500);
+      const pending = requested(500);
+      payouts.cancel(cancelled);
+      payouts.approve(paid);
+      payouts.startProcessing(paid);
+      payouts.markPaid(paid);
+      expect(ids('w1')).toEqual([paid, cancelled, pending]);
+    });
+
+    it('narrows the list to the status each payout is in now', () => {
+      const first = requested(500);
+      const cancelled = requested(500);
+      const last = requested(500);
+      payouts.request('w2', 500);
+      payouts.approve(cancelled);
+      payouts.cancel(cancelled);
+      // Fail and retry the oldest so that it changes after the newer one.
+      payouts.approve(first);
+      payouts.startProcessing(first);
+      payouts.markFailed(first);
+      payouts.retry(first);
+      expect(ids('w1', { status: 'pending' })).toEqual([first, last]);
+      expect(ids('w1', { status: 'cancelled' })).toEqual([cancelled]);
+      expect(ids('w1', { status: 'approved' })).toEqual([]);
+    });
+
+    it('is empty for a wallet with no payouts or that does not exist', () => {
+      requested(500);
+      expect(payouts.listByWallet('w2')).toEqual([]);
+      expect(payouts.listByWallet('missing')).toEqual([]);
+      expect(payouts.listByWallet('missing', { status: 'pending' })).toEqual([]);
+    });
+
+    it('returns a new array on each call', () => {
+      const id = requested(500);
+      const list = payouts.listByWallet('w1') as unknown[];
+      list.length = 0;
+      expect(ids('w1')).toEqual([id]);
+    });
+  });
 });
