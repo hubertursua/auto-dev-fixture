@@ -17,3 +17,19 @@ export function nextBusinessDay(date: Date, holidays: readonly string[] = []): D
   } while (!isBusinessDay(next, holidays));
   return next;
 }
+
+/**
+ * `YYYY-MM-DD` of the day a payout requested at `requestedAt` settles. See
+ * "Settlement date" in the README.
+ */
+export function settlementDate(
+  requestedAt: Date,
+  cutoffHour: number,
+  holidays: readonly string[] = [],
+): string {
+  const countsAsMadeOn =
+    isBusinessDay(requestedAt, holidays) && requestedAt.getUTCHours() < cutoffHour
+      ? requestedAt
+      : nextBusinessDay(requestedAt, holidays);
+  return toIsoDate(nextBusinessDay(countsAsMadeOn, holidays));
+}

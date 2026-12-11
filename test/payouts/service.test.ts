@@ -42,9 +42,57 @@ describe('payout service', () => {
         status: 'pending',
         requestedAt,
         updatedAt: requestedAt,
+        settlesOn: '2025-07-02',
       },
     });
     expect(balance()).toBe(6_000);
+  });
+
+  it('uses the configured cutoff and holidays for the settlement date', () => {
+    const service = createPayoutService({
+      wallets,
+      ledger,
+      clock,
+      config: withOverrides({ settlementCutoffHour: 8, holidays: ['2025-07-03'] }),
+    });
+    expect(service.request('w1', 500)).toMatchObject({
+      ok: true,
+      value: { settlesOn: '2025-07-04' },
+    });
+  });
+
+  it('keeps the settlement date through every later status change', () => {
+    let now = requestedAt;
+    const service = createPayoutService({ wallets, ledger, clock: () => now });
+    const first = service.request('w1', 1_000);
+    if (!first.ok) throw new Error(first.error.message);
+    const id = first.value.id;
+    const later = (date: string) => {
+      now = new Date(date);
+    };
+    const steps = [
+      () => service.approve(id),
+      () => service.startProcessing(id),
+      () => service.markFailed(id),
+      () => service.retry(id),
+      () => service.approve(id),
+      () => service.startProcessing(id),
+      () => service.markPaid(id),
+    ];
+    steps.forEach((step, i) => {
+      later(`2025-07-${String(10 + i)}T18:00:00Z`);
+      expect(step()).toMatchObject({ ok: true, value: { settlesOn: '2025-07-02' } });
+    });
+    expect(service.get(id)?.settlesOn).toBe('2025-07-02');
+
+    const cancelled = service.request('w1', 1_000);
+    if (!cancelled.ok) throw new Error(cancelled.error.message);
+    expect(cancelled.value.settlesOn).toBe('2025-07-18');
+    later('2025-07-25T09:00:00Z');
+    expect(service.cancel(cancelled.value.id)).toMatchObject({
+      ok: true,
+      value: { status: 'cancelled', settlesOn: '2025-07-18' },
+    });
   });
 
   it('accepts the minimum amount and rejects one unit less', () => {

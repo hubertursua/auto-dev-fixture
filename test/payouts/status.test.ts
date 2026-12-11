@@ -16,6 +16,7 @@ const payout = (status: PayoutStatus): Payout => ({
   status,
   requestedAt: at,
   updatedAt: at,
+  settlesOn: '2025-06-03',
 });
 
 describe('payout status', () => {
