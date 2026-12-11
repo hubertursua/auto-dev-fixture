@@ -32,6 +32,7 @@ export interface Page<T> {
 }
 
 export interface RecordStore {
+  /** Throws if `input` is incomplete or its category is not allowed for its context. */
   createRecord(input: RecordInput): PaymentRecord;
   /** Creates every record or, if any input is invalid, none of them. */
   createRecords(inputs: readonly RecordInput[]): readonly PaymentRecord[];
@@ -57,6 +58,9 @@ function assertComplete(input: RecordInput): void {
   }
   if (typeof input.category !== 'string' || input.category.trim() === '') {
     throw new Error('category is required');
+  }
+  if (!ALLOWED_CATEGORIES[input.context].includes(input.category)) {
+    throw new Error(`category "${input.category}" is not allowed for ${input.context}`);
   }
   if (typeof input.reference !== 'string' || input.reference.trim() === '') {
     throw new Error('reference is required');
