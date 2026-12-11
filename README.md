@@ -21,6 +21,8 @@ does no I/O; callers own persistence and transport.
   from the entries.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
   cancelling returns it; paying records a debit in the ledger.
+  `listByWallet(walletId, { status })` lists a wallet's payouts, oldest first;
+  `status` is optional.
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |
