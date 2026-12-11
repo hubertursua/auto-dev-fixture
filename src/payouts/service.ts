@@ -7,6 +7,7 @@ import {
   type InsufficientFundsError,
   type InvalidAmountError,
   type InvalidTransitionError,
+  type NotAmendableError,
   type PayoutNotFoundError,
   type Result,
   type WalletNotFoundError,
@@ -21,6 +22,13 @@ export type RequestPayoutError =
 
 export type UpdatePayoutError = PayoutNotFoundError | InvalidTransitionError;
 
+export type AmendPayoutError =
+  | InvalidAmountError
+  | BelowMinimumPayoutError
+  | PayoutNotFoundError
+  | NotAmendableError
+  | InsufficientFundsError;
+
 export interface PayoutService {
   /** Reserves `amount` from the wallet and creates a pending payout. */
   request(walletId: string, amount: number): Result<Payout, RequestPayoutError>;
@@ -34,6 +42,11 @@ export interface PayoutService {
   retry(payoutId: string): Result<Payout, UpdatePayoutError>;
   /** Cancels the payout and returns the reserved funds to the wallet. */
   cancel(payoutId: string): Result<Payout, UpdatePayoutError>;
+  /**
+   * Changes the amount of a pending or approved payout, reserving the extra from
+   * the wallet or returning the surplus to it.
+   */
+  amend(payoutId: string, amount: number): Result<Payout, AmendPayoutError>;
   get(payoutId: string): Payout | undefined;
   /** Payouts that have not reached a terminal status, oldest first. */
   listOpen(): readonly Payout[];
@@ -53,12 +66,40 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   const nextId = sequentialIds('po');
   const payouts = new Map<string, Payout>();
 
+  const validatePayoutAmount = (
+    amount: number,
+  ): Result<number, InvalidAmountError | BelowMinimumPayoutError> => {
+    const valid = validateAmount(amount);
+    if (!valid.ok) {
+      return valid;
+    }
+    if (valid.value < config.minPayoutAmount) {
+      return err({
+        code: 'BELOW_MINIMUM_PAYOUT',
+        message: `payouts must be at least ${String(config.minPayoutAmount)}, got ${String(valid.value)}`,
+        minimum: config.minPayoutAmount,
+        requested: valid.value,
+      });
+    }
+    return valid;
+  };
+
+  const notFound = (payoutId: string): PayoutNotFoundError => ({
+    code: 'PAYOUT_NOT_FOUND',
+    message: `payout ${payoutId} does not exist`,
+    payoutId,
+  });
+
+  const refund = (payout: Payout, amount: number): void => {
+    const refunded = wallets.deposit(payout.walletId, amount);
+    if (!refunded.ok) {
+      throw new Error(`could not refund payout ${payout.id}: ${refunded.error.message}`);
+    }
+  };
+
   const settle = (payout: Payout, to: PayoutStatus): void => {
     if (to === 'cancelled') {
-      const refund = wallets.deposit(payout.walletId, payout.amount);
-      if (!refund.ok) {
-        throw new Error(`could not refund payout ${payout.id}: ${refund.error.message}`);
-      }
+      refund(payout, payout.amount);
     }
     if (to === 'paid') {
       const entry = ledger.append({
@@ -76,11 +117,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   const move = (payoutId: string, to: PayoutStatus): Result<Payout, UpdatePayoutError> => {
     const current = payouts.get(payoutId);
     if (current === undefined) {
-      return err({
-        code: 'PAYOUT_NOT_FOUND',
-        message: `payout ${payoutId} does not exist`,
-        payoutId,
-      });
+      return err(notFound(payoutId));
     }
     const next = transition(current, to);
     if (!next.ok) {
@@ -94,17 +131,9 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
 
   return {
     request(walletId, amount) {
-      const valid = validateAmount(amount);
+      const valid = validatePayoutAmount(amount);
       if (!valid.ok) {
         return valid;
-      }
-      if (valid.value < config.minPayoutAmount) {
-        return err({
-          code: 'BELOW_MINIMUM_PAYOUT',
-          message: `payouts must be at least ${String(config.minPayoutAmount)}, got ${String(valid.value)}`,
-          minimum: config.minPayoutAmount,
-          requested: valid.value,
-        });
       }
       const reserved = wallets.withdraw(walletId, valid.value);
       if (!reserved.ok) {
@@ -129,6 +158,44 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
     markFailed: (payoutId) => move(payoutId, 'failed'),
     retry: (payoutId) => move(payoutId, 'pending'),
     cancel: (payoutId) => move(payoutId, 'cancelled'),
+
+    amend(payoutId, amount) {
+      const valid = validatePayoutAmount(amount);
+      if (!valid.ok) {
+        return valid;
+      }
+      const current = payouts.get(payoutId);
+      if (current === undefined) {
+        return err(notFound(payoutId));
+      }
+      if (current.status !== 'pending' && current.status !== 'approved') {
+        return err({
+          code: 'NOT_AMENDABLE',
+          message: `cannot amend payout ${payoutId} while it is ${current.status}`,
+          payoutId,
+          status: current.status,
+        });
+      }
+      const difference = valid.value - current.amount;
+      if (difference > 0) {
+        const reserved = wallets.withdraw(current.walletId, difference);
+        if (!reserved.ok) {
+          if (reserved.error.code !== 'INSUFFICIENT_FUNDS') {
+            throw new Error(`could not amend payout ${payoutId}: ${reserved.error.message}`);
+          }
+          return err(reserved.error);
+        }
+      } else if (difference < 0) {
+        refund(current, -difference);
+      }
+      const updated: Payout = Object.freeze({
+        ...current,
+        amount: valid.value,
+        updatedAt: clock(),
+      });
+      payouts.set(payoutId, updated);
+      return ok(updated);
+    },
 
     get(payoutId) {
       return payouts.get(payoutId);

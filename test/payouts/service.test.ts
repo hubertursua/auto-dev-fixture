@@ -138,4 +138,146 @@ describe('payout service', () => {
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
   });
+
+  it('does not cancel or refund a paid payout', () => {
+    const id = requested(2_000);
+    payouts.approve(id);
+    payouts.startProcessing(id);
+    payouts.markPaid(id);
+    expect(payouts.cancel(id)).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_TRANSITION', from: 'paid', to: 'cancelled' },
+    });
+    expect(balance()).toBe(8_000);
+    expect(payouts.get(id)?.status).toBe('paid');
+  });
+
+  describe('amend', () => {
+    const later = new Date('2025-07-02T08:00:00Z');
+    let now: Date;
+
+    beforeEach(() => {
+      now = requestedAt;
+      payouts = createPayoutService({ wallets, ledger, clock: () => now });
+    });
+
+    it.each([
+      ['pending', 6_000, 4_000],
+      ['pending', 1_000, 9_000],
+      ['approved', 6_000, 4_000],
+      ['approved', 1_000, 9_000],
+    ])('changes a %s payout to %i', (status, amount, remaining) => {
+      const id = requested(4_000);
+      if (status === 'approved') payouts.approve(id);
+      now = later;
+      const expected = { id, walletId: 'w1', amount, status, requestedAt, updatedAt: later };
+      expect(payouts.amend(id, amount)).toEqual({ ok: true, value: expected });
+      expect(payouts.get(id)).toEqual(expected);
+      expect(balance()).toBe(remaining);
+    });
+
+    it('accepts the current amount without moving money', () => {
+      const id = requested(4_000);
+      now = later;
+      expect(payouts.amend(id, 4_000)).toMatchObject({
+        ok: true,
+        value: { amount: 4_000, updatedAt: later },
+      });
+      expect(balance()).toBe(6_000);
+    });
+
+    it('can raise by exactly the remaining balance, but not one unit more', () => {
+      const id = requested(4_000);
+      const before = payouts.get(id);
+      now = later;
+      expect(payouts.amend(id, 10_001)).toMatchObject({
+        ok: false,
+        error: { code: 'INSUFFICIENT_FUNDS', available: 6_000, requested: 6_001 },
+      });
+      expect(payouts.get(id)).toBe(before);
+      expect(balance()).toBe(6_000);
+      expect(payouts.amend(id, 10_000).ok).toBe(true);
+      expect(balance()).toBe(0);
+    });
+
+    it('checks the amount before looking up the payout', () => {
+      expect(payouts.amend('po_404', 10.5)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_AMOUNT' },
+      });
+      expect(payouts.amend('po_404', 99)).toMatchObject({
+        ok: false,
+        error: { code: 'BELOW_MINIMUM_PAYOUT', minimum: 100, requested: 99 },
+      });
+      expect(payouts.amend('po_404', 500)).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_NOT_FOUND', payoutId: 'po_404' },
+      });
+    });
+
+    it.each(['processing', 'failed', 'paid', 'cancelled'])('refuses a %s payout', (status) => {
+      const id = requested(4_000);
+      if (status === 'cancelled') {
+        payouts.cancel(id);
+      } else {
+        payouts.approve(id);
+        payouts.startProcessing(id);
+        if (status === 'failed') payouts.markFailed(id);
+        if (status === 'paid') payouts.markPaid(id);
+      }
+      const before = payouts.get(id);
+      const available = balance();
+      // More than the wallet holds, so the status check must come first.
+      expect(payouts.amend(id, 50_000)).toMatchObject({
+        ok: false,
+        error: { code: 'NOT_AMENDABLE', payoutId: id, status },
+      });
+      expect(payouts.get(id)).toBe(before);
+      expect(balance()).toBe(available);
+    });
+
+    it('pays and refunds the amended amount', () => {
+      const paid = requested(1_000);
+      const cancelled = requested(1_000);
+      payouts.amend(paid, 3_000);
+      payouts.amend(cancelled, 2_000);
+      payouts.approve(paid);
+      payouts.startProcessing(paid);
+      payouts.markPaid(paid);
+      payouts.cancel(cancelled);
+      expect(ledger.entries('w1')).toMatchObject([{ direction: 'debit', amount: 3_000 }]);
+      expect(balance()).toBe(7_000);
+    });
+  });
+
+  it('keeps the books balanced through any sequence of calls', () => {
+    let seed = 1;
+    const random = (limit: number): number => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return seed % limit;
+    };
+    const ids = ['po_404'];
+    const pickId = (): string => ids[random(ids.length)] ?? 'po_404';
+    const pickAmount = (): number => [0, 50, 100, 700, 2_500, 20_000][random(6)] ?? 0;
+    const steps = [
+      () => {
+        const result = payouts.request('w1', pickAmount());
+        if (result.ok) ids.push(result.value.id);
+      },
+      () => payouts.amend(pickId(), pickAmount()),
+      () => payouts.approve(pickId()),
+      () => payouts.startProcessing(pickId()),
+      () => payouts.markPaid(pickId()),
+      () => payouts.markFailed(pickId()),
+      () => payouts.retry(pickId()),
+      () => payouts.cancel(pickId()),
+    ];
+
+    for (let i = 0; i < 5_000; i++) {
+      steps[random(steps.length)]?.();
+      const reserved = payouts.listOpen().reduce((total, payout) => total + payout.amount, 0);
+      // `balance` is credits minus debits, so paid out is its negation.
+      expect(balance() + reserved - ledger.balance('w1')).toBe(10_000);
+    }
+  });
 });
