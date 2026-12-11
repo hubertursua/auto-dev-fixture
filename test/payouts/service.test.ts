@@ -73,38 +73,95 @@ describe('payout service', () => {
     expect(payouts.request('w1', 10_000).ok).toBe(true);
   });
 
-  it('accepts the configured limit and rejects one unit more', () => {
-    const limited = createPayoutService({
-      wallets,
-      ledger,
-      clock,
-      config: withOverrides({ payoutLimit: 5_000 }),
-    });
-    expect(limited.request('w1', 5_001)).toEqual({
-      ok: false,
-      error: {
-        code: 'PAYOUT_LIMIT_EXCEEDED',
-        message: 'payouts must be at most 5000, got 5001',
-        limit: 5_000,
-        requested: 5_001,
-      },
-    });
-    expect(limited.listOpen()).toEqual([]);
-    expect(balance()).toBe(10_000);
-    expect(limited.request('w1', 5_000).ok).toBe(true);
-    expect(balance()).toBe(5_000);
-  });
+  describe('daily payout limit', () => {
+    let now: Date;
+    let limited: PayoutService;
 
-  it('checks the limit before the wallet balance', () => {
-    const limited = createPayoutService({
-      wallets,
-      ledger,
-      clock,
-      config: withOverrides({ payoutLimit: 5_000 }),
+    beforeEach(() => {
+      now = new Date('2025-07-01T08:00:00Z');
+      limited = createPayoutService({
+        wallets,
+        ledger,
+        clock: () => now,
+        config: withOverrides({ payoutLimit: 5_000 }),
+      });
     });
-    expect(limited.request('w1', 20_000)).toMatchObject({
-      ok: false,
-      error: { code: 'PAYOUT_LIMIT_EXCEEDED', limit: 5_000 },
+
+    const requestLimited = (amount: number): string => {
+      const result = limited.request('w1', amount);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value.id;
+    };
+
+    it('allows payouts up to the limit across the day and rejects one unit more', () => {
+      requestLimited(3_000);
+      requestLimited(2_000);
+      expect(limited.request('w1', 100)).toEqual({
+        ok: false,
+        error: {
+          code: 'PAYOUT_LIMIT_EXCEEDED',
+          message:
+            'wallet w1 has requested 5000 today; another 100 would exceed the daily limit of 5000',
+          limit: 5_000,
+          requested: 100,
+          requestedToday: 5_000,
+        },
+      });
+      expect(limited.listOpen()).toHaveLength(2);
+      expect(balance()).toBe(5_000);
+    });
+
+    it('rejects a single payout above the limit', () => {
+      expect(limited.request('w1', 5_001)).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_LIMIT_EXCEEDED', limit: 5_000, requestedToday: 0 },
+      });
+      expect(balance()).toBe(10_000);
+      expect(limited.request('w1', 5_000).ok).toBe(true);
+    });
+
+    it('does not count cancelled payouts', () => {
+      const id = requestLimited(4_000);
+      limited.cancel(id);
+      expect(limited.request('w1', 5_000).ok).toBe(true);
+    });
+
+    it('counts paid and failed payouts', () => {
+      const paid = requestLimited(2_000);
+      limited.approve(paid);
+      limited.startProcessing(paid);
+      limited.markPaid(paid);
+      const failed = requestLimited(2_000);
+      limited.approve(failed);
+      limited.startProcessing(failed);
+      limited.markFailed(failed);
+      expect(limited.request('w1', 1_001)).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_LIMIT_EXCEEDED', requestedToday: 4_000 },
+      });
+      expect(limited.request('w1', 1_000).ok).toBe(true);
+    });
+
+    it('resets at midnight UTC', () => {
+      now = new Date('2025-07-01T23:59:59.999Z');
+      requestLimited(5_000);
+      expect(limited.request('w1', 100)).toMatchObject({ ok: false });
+      now = new Date('2025-07-02T00:00:00Z');
+      expect(limited.request('w1', 5_000).ok).toBe(true);
+    });
+
+    it('tracks each wallet separately', () => {
+      wallets.open('w2');
+      wallets.deposit('w2', 10_000);
+      requestLimited(5_000);
+      expect(limited.request('w2', 5_000).ok).toBe(true);
+    });
+
+    it('checks the limit before the wallet balance', () => {
+      expect(limited.request('w1', 20_000)).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_LIMIT_EXCEEDED', limit: 5_000 },
+      });
     });
   });
 

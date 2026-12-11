@@ -35,9 +35,11 @@ does no I/O; callers own persistence and transport.
   never changes again. Disallowed moves return `INVALID_TRANSITION`.
 
   `request` rejects amounts below `minPayoutAmount` with
-  `BELOW_MINIMUM_PAYOUT` and, when `payoutLimit` is set, amounts above it with
-  `PAYOUT_LIMIT_EXCEEDED` (which carries the `limit`). With no `payoutLimit`
-  there is no upper bound.
+  `BELOW_MINIMUM_PAYOUT`. `payoutLimit` is a daily cap per wallet: the
+  wallet's payouts requested that UTC day that weren't cancelled, plus the new
+  one, may not exceed it, or `request` returns `PAYOUT_LIMIT_EXCEEDED` (which
+  carries the `limit`, the `requested` amount and `requestedToday`). With no
+  `payoutLimit` there is no cap.
 
 - **Expiry windows** (`validateExpiry`) take an `issuedAt` and an `expiresAt`
   (a `Date` or an ISO 8601 string); `expiresAt` must be after `issuedAt`.

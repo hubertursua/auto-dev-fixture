@@ -49,8 +49,12 @@ export interface BelowMinimumPayoutError extends LibraryError<'BELOW_MINIMUM_PAY
 }
 
 export interface PayoutLimitExceededError extends LibraryError<'PAYOUT_LIMIT_EXCEEDED'> {
+  /** The wallet's daily payout limit. */
   readonly limit: number;
+  /** Amount of the rejected payout. */
   readonly requested: number;
+  /** Total of the wallet's non-cancelled payouts already requested that UTC day. */
+  readonly requestedToday: number;
 }
 
 export interface InvalidTransitionError extends LibraryError<'INVALID_TRANSITION'> {

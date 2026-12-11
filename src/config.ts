@@ -10,7 +10,8 @@ export interface Config {
   /** Smallest payout amount, in minor units, that can be requested. */
   readonly minPayoutAmount: number;
   /**
-   * Largest payout amount, in minor units, that can be requested. When unset
+   * Most a single wallet can request in payouts per UTC day, in minor units.
+   * Every payout requested that day counts unless it was cancelled. When unset
    * there is no limit.
    */
   readonly payoutLimit?: number;
