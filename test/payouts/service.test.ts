@@ -69,6 +69,40 @@ describe('payout service', () => {
     expect(strict.request('w1', 1_000).ok).toBe(true);
   });
 
+  it('has no payout limit by default', () => {
+    expect(payouts.request('w1', 10_000).ok).toBe(true);
+  });
+
+  it('accepts the payout limit and rejects one unit more without reserving funds', () => {
+    const limited = createPayoutService({
+      wallets,
+      ledger,
+      clock,
+      config: withOverrides({ payoutLimit: 5_000 }),
+    });
+    expect(limited.request('w1', 5_001)).toMatchObject({
+      ok: false,
+      error: { code: 'PAYOUT_LIMIT_EXCEEDED', limit: 5_000, requested: 5_001 },
+    });
+    expect(limited.listOpen()).toEqual([]);
+    expect(balance()).toBe(10_000);
+    expect(limited.request('w1', 5_000).ok).toBe(true);
+    expect(balance()).toBe(5_000);
+  });
+
+  it('checks the payout limit before the wallet', () => {
+    const limited = createPayoutService({
+      wallets,
+      ledger,
+      clock,
+      config: withOverrides({ payoutLimit: 5_000 }),
+    });
+    expect(limited.request('missing', 20_000)).toMatchObject({
+      ok: false,
+      error: { code: 'PAYOUT_LIMIT_EXCEEDED', limit: 5_000 },
+    });
+  });
+
   it('passes wallet errors through without creating a payout', () => {
     expect(payouts.request('w1', 10_001)).toMatchObject({
       ok: false,
