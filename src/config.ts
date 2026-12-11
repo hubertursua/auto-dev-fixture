@@ -10,8 +10,9 @@ export interface Config {
   /** Smallest payout amount, in minor units, that can be requested. */
   readonly minPayoutAmount: number;
   /**
-   * Largest payout amount, in minor units, that can be requested. When not
-   * set, there is no limit.
+   * Daily payout cap per wallet, in minor units: the total of a wallet's
+   * payouts requested in the same UTC day, excluding cancelled ones, may not
+   * exceed it. When not set, there is no limit.
    */
   readonly payoutLimit?: number;
 }
