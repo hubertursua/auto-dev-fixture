@@ -1,5 +1,12 @@
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
-import { ok, type InvalidAmountError, type Result } from '../errors.js';
+import { defaultConfig, type Config } from '../config.js';
+import { defaultCurrency, resolveCurrency } from '../currency.js';
+import {
+  ok,
+  type InvalidAmountError,
+  type Result,
+  type UnsupportedCurrencyError,
+} from '../errors.js';
 import { validateAmount } from '../validation/amount.js';
 import { balanceOf, type EntryDirection, type LedgerEntry } from './balance.js';
 
@@ -7,23 +14,28 @@ export interface EntryInput {
   readonly account: string;
   readonly direction: EntryDirection;
   readonly amount: number;
+  /** ISO 4217 code. Defaults to the default currency. */
+  readonly currency?: string;
   readonly description: string;
 }
 
 export interface Ledger {
   /** Adds an entry to the end of the ledger. Entries are never changed or removed. */
-  append(input: EntryInput): Result<LedgerEntry, InvalidAmountError>;
+  append(input: EntryInput): Result<LedgerEntry, InvalidAmountError | UnsupportedCurrencyError>;
   /** All entries in posting order, or only those for `account`. */
   entries(account?: string): readonly LedgerEntry[];
-  balance(account: string): number;
+  /** Balance of `account` in `currency` (default: the default currency). */
+  balance(account: string, currency?: string): number;
 }
 
 export interface LedgerOptions {
   readonly clock?: Clock;
+  readonly config?: Config;
 }
 
 export function createLedger(options: LedgerOptions = {}): Ledger {
   const clock = options.clock ?? systemClock;
+  const config = options.config ?? defaultConfig;
   const nextId = sequentialIds('ent');
   const posted: LedgerEntry[] = [];
 
@@ -33,12 +45,17 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
       if (!amount.ok) {
         return amount;
       }
+      const currency = resolveCurrency(config, input.currency);
+      if (!currency.ok) {
+        return currency;
+      }
       const entry: LedgerEntry = Object.freeze({
         id: nextId(),
         sequence: posted.length + 1,
         account: input.account,
         direction: input.direction,
         amount: amount.value,
+        currency: currency.value,
         description: input.description,
         postedAt: clock(),
       });
@@ -52,8 +69,8 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
       return Object.freeze([...selected]);
     },
 
-    balance(account) {
-      return balanceOf(posted, account);
+    balance(account, currency = defaultCurrency(config)) {
+      return balanceOf(posted, account, currency);
     },
   };
 }

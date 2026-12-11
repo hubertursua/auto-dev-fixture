@@ -16,6 +16,8 @@ export interface Payout {
   readonly walletId: string;
   /** Amount in minor units. */
   readonly amount: number;
+  /** ISO 4217 code: the currency of the wallet the payout comes from. */
+  readonly currency: string;
   readonly status: PayoutStatus;
   readonly requestedAt: Date;
   readonly updatedAt: Date;

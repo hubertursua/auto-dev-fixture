@@ -10,7 +10,10 @@ describe('wallet store', () => {
   });
 
   it('opens a wallet with a zero balance', () => {
-    expect(wallets.get('w1')).toEqual({ ok: true, value: { id: 'w1', balance: 0 } });
+    expect(wallets.get('w1')).toEqual({
+      ok: true,
+      value: { id: 'w1', currency: 'USD', balance: 0 },
+    });
   });
 
   it('refuses to open the same wallet twice', () => {
@@ -27,7 +30,10 @@ describe('wallet store', () => {
   describe('deposit', () => {
     it('adds to the balance', () => {
       wallets.deposit('w1', 500);
-      expect(wallets.deposit('w1', 250)).toEqual({ ok: true, value: { id: 'w1', balance: 750 } });
+      expect(wallets.deposit('w1', 250)).toEqual({
+        ok: true,
+        value: { id: 'w1', currency: 'USD', balance: 750 },
+      });
     });
 
     it('rejects a non-positive amount and leaves the balance alone', () => {
@@ -53,7 +59,10 @@ describe('wallet store', () => {
     });
 
     it('takes from the balance', () => {
-      expect(wallets.withdraw('w1', 400)).toEqual({ ok: true, value: { id: 'w1', balance: 600 } });
+      expect(wallets.withdraw('w1', 400)).toEqual({
+        ok: true,
+        value: { id: 'w1', currency: 'USD', balance: 600 },
+      });
     });
 
     it('rejects an invalid amount or a missing wallet', () => {
@@ -68,7 +77,10 @@ describe('wallet store', () => {
     });
 
     it('allows withdrawing the whole balance', () => {
-      expect(wallets.withdraw('w1', 1_000)).toEqual({ ok: true, value: { id: 'w1', balance: 0 } });
+      expect(wallets.withdraw('w1', 1_000)).toEqual({
+        ok: true,
+        value: { id: 'w1', currency: 'USD', balance: 0 },
+      });
     });
 
     it('returns INSUFFICIENT_FUNDS one unit over the balance', () => {

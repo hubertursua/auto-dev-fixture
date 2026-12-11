@@ -47,7 +47,7 @@ describe('createRecord', () => {
   it('stores the record with an id and creation time', () => {
     const store = createRecordStore({ clock });
     const record = store.createRecord(invoice);
-    expect(record).toEqual({ ...invoice, id: 'rec_1', createdAt });
+    expect(record).toEqual({ ...invoice, id: 'rec_1', currency: 'USD', createdAt });
     expect(store.get('rec_1')).toBe(record);
     expect(store.createRecord(invoice).id).toBe('rec_2');
   });

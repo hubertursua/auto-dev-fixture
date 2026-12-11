@@ -39,6 +39,7 @@ describe('payout service', () => {
         id: 'po_1',
         walletId: 'w1',
         amount: 4_000,
+        currency: 'USD',
         status: 'pending',
         requestedAt,
         updatedAt: requestedAt,

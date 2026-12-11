@@ -53,6 +53,10 @@ export interface InvalidTransitionError extends LibraryError<'INVALID_TRANSITION
   readonly to: string;
 }
 
+export interface UnsupportedCurrencyError extends LibraryError<'UNSUPPORTED_CURRENCY'> {
+  readonly currency: string;
+}
+
 export type InvalidDateError = LibraryError<'INVALID_DATE'>;
 
 export interface InvalidPageError extends LibraryError<'INVALID_PAGE'> {

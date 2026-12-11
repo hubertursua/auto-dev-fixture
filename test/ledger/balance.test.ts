@@ -9,7 +9,12 @@ import {
 } from '../../src/ledger/balance.js';
 
 let sequence = 0;
-function entry(account: string, direction: EntryDirection, amount: number): LedgerEntry {
+function entry(
+  account: string,
+  direction: EntryDirection,
+  amount: number,
+  currency = 'USD',
+): LedgerEntry {
   sequence += 1;
   return {
     id: `ent_${String(sequence)}`,
@@ -17,6 +22,7 @@ function entry(account: string, direction: EntryDirection, amount: number): Ledg
     account,
     direction,
     amount,
+    currency,
     description: '',
     postedAt: new Date('2025-01-01T00:00:00Z'),
   };

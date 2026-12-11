@@ -1,9 +1,12 @@
+import { defaultConfig, type Config } from '../config.js';
+import { resolveCurrency } from '../currency.js';
 import {
   err,
   ok,
   type InsufficientFundsError,
   type InvalidAmountError,
   type Result,
+  type UnsupportedCurrencyError,
   type WalletExistsError,
   type WalletNotFoundError,
 } from '../errors.js';
@@ -11,12 +14,21 @@ import { validateAmount } from '../validation/amount.js';
 
 export interface Wallet {
   readonly id: string;
+  /** ISO 4217 code. Fixed when the wallet is opened. */
+  readonly currency: string;
   /** Available balance in minor units. Never negative. */
   readonly balance: number;
 }
 
 export interface WalletStore {
-  open(walletId: string): Result<Wallet, WalletExistsError>;
+  /**
+   * Opens an empty wallet in `currency` (default: the default currency).
+   * Fails, opening nothing, if the currency is unsupported or the id is taken.
+   */
+  open(
+    walletId: string,
+    currency?: string,
+  ): Result<Wallet, WalletExistsError | UnsupportedCurrencyError>;
   get(walletId: string): Result<Wallet, WalletNotFoundError>;
   deposit(
     walletId: string,
@@ -32,27 +44,49 @@ function notFound(walletId: string): WalletNotFoundError {
   return { code: 'WALLET_NOT_FOUND', message: `wallet ${walletId} does not exist`, walletId };
 }
 
-export function createWalletStore(): WalletStore {
-  const balances = new Map<string, number>();
+export interface WalletStoreOptions {
+  readonly config?: Config;
+}
 
-  const snapshot = (id: string, balance: number): Wallet => Object.freeze({ id, balance });
+interface WalletState {
+  readonly currency: string;
+  readonly balance: number;
+}
+
+export function createWalletStore(options: WalletStoreOptions = {}): WalletStore {
+  const config = options.config ?? defaultConfig;
+  const wallets = new Map<string, WalletState>();
+
+  const snapshot = (id: string, { currency, balance }: WalletState): Wallet =>
+    Object.freeze({ id, currency, balance });
+
+  const update = (id: string, state: WalletState, balance: number): Wallet => {
+    const next = { currency: state.currency, balance };
+    wallets.set(id, next);
+    return snapshot(id, next);
+  };
 
   return {
-    open(walletId) {
-      if (balances.has(walletId)) {
+    open(walletId, currency) {
+      const resolved = resolveCurrency(config, currency);
+      if (!resolved.ok) {
+        return resolved;
+      }
+      if (wallets.has(walletId)) {
         return err({
           code: 'WALLET_EXISTS',
           message: `wallet ${walletId} already exists`,
           walletId,
         });
       }
-      balances.set(walletId, 0);
-      return ok(snapshot(walletId, 0));
+      const state = { currency: resolved.value, balance: 0 };
+      wallets.set(walletId, state);
+      return ok(snapshot(walletId, state));
     },
 
     get(walletId) {
-      const balance = balances.get(walletId);
-      return balance === undefined ? err(notFound(walletId)) : ok(snapshot(walletId, balance));
+      const state = wallets.get(walletId);
+      return state === undefined ? err(notFound(walletId)) : ok(snapshot(walletId, state));
     },
 
     deposit(walletId, amount) {
@@ -60,13 +94,11 @@ export function createWalletStore(): WalletStore {
       if (!valid.ok) {
         return valid;
       }
-      const balance = balances.get(walletId);
-      if (balance === undefined) {
+      const state = wallets.get(walletId);
+      if (state === undefined) {
         return err(notFound(walletId));
       }
-      const updated = balance + valid.value;
-      balances.set(walletId, updated);
-      return ok(snapshot(walletId, updated));
+      return ok(update(walletId, state, state.balance + valid.value));
     },
 
     withdraw(walletId, amount) {
@@ -74,10 +106,11 @@ export function createWalletStore(): WalletStore {
       if (!valid.ok) {
         return valid;
       }
-      const balance = balances.get(walletId);
-      if (balance === undefined) {
+      const state = wallets.get(walletId);
+      if (state === undefined) {
         return err(notFound(walletId));
       }
+      const { balance } = state;
       if (valid.value > balance) {
         return err({
           code: 'INSUFFICIENT_FUNDS',
@@ -86,9 +119,7 @@ export function createWalletStore(): WalletStore {
           requested: valid.value,
         });
       }
-      const updated = balance - valid.value;
-      balances.set(walletId, updated);
-      return ok(snapshot(walletId, updated));
+      return ok(update(walletId, state, balance - valid.value));
     },
   };
 }

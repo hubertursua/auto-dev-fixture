@@ -22,6 +22,7 @@ describe('ledger', () => {
         account: 'a',
         direction: 'debit',
         amount: 40,
+        currency: 'USD',
         description: 'fee',
         postedAt,
       },

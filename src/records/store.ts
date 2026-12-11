@@ -1,5 +1,6 @@
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
+import { defaultCurrency, isSupportedCurrency } from '../currency.js';
 import { err, ok, type InvalidPageError, type Result } from '../errors.js';
 import { isRecordContext, type RecordContext } from './categories.js';
 
@@ -8,12 +9,15 @@ export interface RecordInput {
   readonly category: string;
   /** Amount in minor units. */
   readonly amount: number;
+  /** ISO 4217 code. Defaults to the default currency. */
+  readonly currency?: string;
   /** Caller's reference, such as an invoice number. */
   readonly reference: string;
 }
 
 export interface PaymentRecord extends RecordInput {
   readonly id: string;
+  readonly currency: string;
   readonly createdAt: Date;
 }
 
@@ -22,6 +26,11 @@ export interface PageOptions {
   readonly page?: number;
   /** Defaults to the configured `defaultPageSize`. */
   readonly pageSize?: number;
+}
+
+export interface ListRecordsOptions extends PageOptions {
+  /** Only list records in this currency. Paging and `total` apply after the filter. */
+  readonly currency?: string;
 }
 
 export interface Page<T> {
@@ -38,7 +47,7 @@ export interface RecordStore {
   get(id: string): PaymentRecord | undefined;
   list(
     context: RecordContext,
-    options?: PageOptions,
+    options?: ListRecordsOptions,
   ): Result<Page<PaymentRecord>, InvalidPageError>;
 }
 
@@ -47,7 +56,7 @@ export interface RecordStoreOptions {
   readonly clock?: Clock;
 }
 
-function assertComplete(input: RecordInput): void {
+function assertComplete(input: RecordInput, config: Config): void {
   if (typeof input.context !== 'string' || !isRecordContext(input.context)) {
     throw new Error('context is required');
   }
@@ -59,6 +68,9 @@ function assertComplete(input: RecordInput): void {
   }
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0) {
     throw new Error('amount must be a positive integer');
+  }
+  if (input.currency !== undefined && !isSupportedCurrency(config, input.currency)) {
+    throw new Error(`currency ${String(input.currency)} is not supported`);
   }
 }
 
@@ -74,6 +86,7 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
       context: input.context,
       category: input.category,
       amount: input.amount,
+      currency: input.currency ?? defaultCurrency(config),
       reference: input.reference,
       createdAt: clock(),
     });
@@ -83,12 +96,14 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
 
   return {
     createRecord(input) {
-      assertComplete(input);
+      assertComplete(input, config);
       return insert(input);
     },
 
     createRecords(inputs) {
-      inputs.forEach(assertComplete);
+      inputs.forEach((input) => {
+        assertComplete(input, config);
+      });
       return inputs.map(insert);
     },
 
@@ -96,7 +111,7 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
       return records.get(id);
     },
 
-    list(context, { page = 1, pageSize = config.defaultPageSize } = {}) {
+    list(context, { page = 1, pageSize = config.defaultPageSize, currency } = {}) {
       if (
         !Number.isSafeInteger(page) ||
         page < 1 ||
@@ -111,7 +126,10 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
           pageSize,
         });
       }
-      const matching = [...records.values()].filter((record) => record.context === context);
+      const matching = [...records.values()].filter(
+        (record) =>
+          record.context === context && (currency === undefined || record.currency === currency),
+      );
       const start = (page - 1) * pageSize;
       return ok({
         items: matching.slice(start, start + pageSize),

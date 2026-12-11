@@ -1,5 +1,6 @@
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
+import { minPayoutAmountFor } from '../currency.js';
 import {
   err,
   ok,
@@ -65,6 +66,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
         account: payout.walletId,
         direction: 'debit',
         amount: payout.amount,
+        currency: payout.currency,
         description: `payout ${payout.id}`,
       });
       if (!entry.ok) {
@@ -98,11 +100,17 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       if (!valid.ok) {
         return valid;
       }
-      if (valid.value < config.minPayoutAmount) {
+      const wallet = wallets.get(walletId);
+      if (!wallet.ok) {
+        return wallet;
+      }
+      const { currency } = wallet.value;
+      const minimum = minPayoutAmountFor(config, currency);
+      if (valid.value < minimum) {
         return err({
           code: 'BELOW_MINIMUM_PAYOUT',
-          message: `payouts must be at least ${String(config.minPayoutAmount)}, got ${String(valid.value)}`,
-          minimum: config.minPayoutAmount,
+          message: `${currency} payouts must be at least ${String(minimum)}, got ${String(valid.value)}`,
+          minimum,
           requested: valid.value,
         });
       }
@@ -115,6 +123,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
         id: nextId(),
         walletId,
         amount: valid.value,
+        currency,
         status: 'pending',
         requestedAt: now,
         updatedAt: now,
