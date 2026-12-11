@@ -39,8 +39,9 @@ export interface PayoutService {
   cancel(payoutId: string): Result<Payout, UpdatePayoutError>;
   /**
    * Records that the bank sent a paid payout back (closed account, wrong details).
-   * Cancels the payout, credits the ledger to reverse the payout's debit and puts the
-   * amount back in the wallet. Only a `paid` payout can be returned, so it works once.
+   * Puts the amount back in the wallet and credits the ledger to offset the payout's
+   * debit. The payout stays `paid` and its debit stays in the ledger. Works only on a
+   * paid payout, and only once per payout.
    */
   markReturned(payoutId: string): Result<Payout, ReturnPayoutError>;
   get(payoutId: string): Payout | undefined;
@@ -61,6 +62,8 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   const clock = deps.clock ?? systemClock;
   const nextId = sequentialIds('po');
   const payouts = new Map<string, Payout>();
+  /** Ids of paid payouts the bank has sent back. They keep their `paid` status. */
+  const returned = new Set<string>();
 
   const settle = (payout: Payout, to: PayoutStatus): void => {
     if (to === 'cancelled') {
@@ -146,12 +149,16 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       if (current === undefined) {
         return err(notFound(payoutId));
       }
-      // Deliberately outside the transition table: `cancel` must still refuse a paid
-      // payout, since that would refund the wallet without reversing the ledger debit.
-      if (current.status !== 'paid') {
+      // A return is not a status change: the payout stays `paid` (and its debit stays in
+      // the ledger) because finance reports on paid payouts. We remember returned ids so
+      // the money can only go back once.
+      if (current.status !== 'paid' || returned.has(payoutId)) {
         return err({
           code: 'NOT_RETURNABLE',
-          message: `payout ${payoutId} is ${current.status}; only a paid payout can be returned`,
+          message:
+            current.status === 'paid'
+              ? `payout ${payoutId} has already been returned`
+              : `payout ${payoutId} is ${current.status}; only a paid payout can be returned`,
           payoutId,
           status: current.status,
         });
@@ -169,13 +176,8 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       if (!entry.ok) {
         throw new Error(`could not record return of payout ${current.id}: ${entry.error.message}`);
       }
-      const updated: Payout = Object.freeze({
-        ...current,
-        status: 'cancelled',
-        updatedAt: clock(),
-      });
-      payouts.set(payoutId, updated);
-      return ok(updated);
+      returned.add(payoutId);
+      return ok(current);
     },
 
     get(payoutId) {

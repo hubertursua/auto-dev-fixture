@@ -138,8 +138,9 @@ describe('payout service', () => {
       return id;
     };
 
-    it('cancels a paid payout, refunds the wallet and reverses the ledger debit', () => {
+    it('refunds the wallet and offsets the debit while the payout stays paid', () => {
       const id = paid(2_500);
+      const before = payouts.get(id);
       expect(balance()).toBe(7_500);
       expect(payouts.markReturned(id)).toEqual({
         ok: true,
@@ -147,12 +148,13 @@ describe('payout service', () => {
           id,
           walletId: 'w1',
           amount: 2_500,
-          status: 'cancelled',
+          status: 'paid',
           requestedAt,
           updatedAt: requestedAt,
         },
       });
-      expect(payouts.get(id)?.status).toBe('cancelled');
+      expect(payouts.get(id)).toBe(before);
+      expect(payouts.listOpen()).toEqual([]);
       expect(balance()).toBe(10_000);
       expect(ledger.entries('w1')).toMatchObject([
         { direction: 'debit', amount: 2_500, description: `payout ${id}` },
@@ -177,8 +179,9 @@ describe('payout service', () => {
       expect(payouts.markReturned(id).ok).toBe(true);
       expect(payouts.markReturned(id)).toMatchObject({
         ok: false,
-        error: { code: 'NOT_RETURNABLE', payoutId: id, status: 'cancelled' },
+        error: { code: 'NOT_RETURNABLE', payoutId: id, status: 'paid' },
       });
+      expect(payouts.get(id)?.status).toBe('paid');
       expect(balance()).toBe(10_000);
       expect(ledger.entries('w1')).toHaveLength(2);
     });

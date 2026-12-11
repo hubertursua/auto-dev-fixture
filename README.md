@@ -32,15 +32,14 @@ does no I/O; callers own persistence and transport.
   | `cancelled`  | —                              |
 
   `paid` and `cancelled` are terminal: once a payout reaches either, its status
-  never changes again through the moves above. Disallowed moves return
-  `INVALID_TRANSITION`.
+  never changes again. Disallowed moves return `INVALID_TRANSITION`.
 
-  The one exception is a **return**: when the bank sends a paid payout back
-  (closed account, wrong details), `markReturned(payoutId)` moves it from
-  `paid` to `cancelled`, credits its ledger account to reverse the payout's
-  debit, and puts the amount back in the wallet. Only a `paid` payout can be
-  returned, so it happens at most once; anything else returns `NOT_RETURNABLE`
-  (with `payoutId` and `status`). `cancel` still refuses a paid payout.
+  When the bank sends a paid payout back (closed account, wrong details),
+  `markReturned(payoutId)` puts the amount back in the wallet and appends a
+  ledger credit (`payout <id> returned`) that offsets the payout's debit. The
+  payout stays `paid` and its original debit stays in the ledger. A payout can
+  be returned only while it is `paid` and only once; anything else returns
+  `NOT_RETURNABLE` (with `payoutId` and `status`).
 
 - **The books balance.** For every wallet, the money deposited into it equals
   its available balance, plus the amounts its open payouts (`pending`,
