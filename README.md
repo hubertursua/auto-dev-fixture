@@ -20,7 +20,8 @@ does no I/O; callers own persistence and transport.
 - **Ledger** entries are append-only credits and debits; balances are derived
   from the entries.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
-  cancelling returns it; paying records a debit in the ledger.
+  cancelling returns it; paying records a debit in the ledger; a bank return
+  of a paid payout gives the money back and records a matching credit.
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |
