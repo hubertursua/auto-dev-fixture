@@ -23,8 +23,10 @@ export interface LedgerOptions {
   /**
    * Balance each account starts from, in minor units (may be negative), for
    * accounts carried over from another system. Each non-zero balance is posted
-   * as the ledger's first entries, in key order: a credit for a positive
-   * balance, a debit for a negative one, described as `Opening balance`.
+   * as the ledger's first entries, in the object's property order (which puts
+   * integer-like keys such as `'10'` first, in ascending order): a credit for
+   * a positive balance, a debit for a negative one, described as
+   * `Opening balance`.
    * Throws if any balance is not a safe integer.
    */
   readonly openingBalances?: Readonly<Record<string, number>>;
