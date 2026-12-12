@@ -130,6 +130,11 @@ describe('ledger opening balances', () => {
     ]);
   });
 
+  it('posts integer-like account ids first, in ascending order', () => {
+    const ledger = createLedger({ clock, openingBalances: { cash: 1, '2002': 5, '1001': 7 } });
+    expect(ledger.entries().map((e) => e.account)).toEqual(['1001', '2002', 'cash']);
+  });
+
   it('posts nothing for a zero opening balance', () => {
     const ledger = createLedger({ clock, openingBalances: { a: 0, b: -0, c: 7 } });
     expect(ledger.entries().map((e) => e.account)).toEqual(['c']);

@@ -24,8 +24,9 @@ export interface LedgerOptions {
    * Balance each account starts from, in minor units (may be negative), for
    * accounts brought over from another system. Each non-zero figure is posted
    * as an `Opening balance` entry (a credit if positive, a debit if negative)
-   * before any other entry; a zero posts nothing. Throws if a figure is not a
-   * safe integer.
+   * before any other entry; a zero posts nothing. Entries follow the object's
+   * key order, which puts integer-like account ids first, in ascending order.
+   * Throws if a figure is not a safe integer.
    */
   readonly openingBalances?: Readonly<Record<string, number>>;
 }
