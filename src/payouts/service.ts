@@ -7,6 +7,7 @@ import {
   type InsufficientFundsError,
   type InvalidAmountError,
   type InvalidTransitionError,
+  type NotReturnableError,
   type PayoutNotFoundError,
   type Result,
   type WalletNotFoundError,
@@ -21,6 +22,8 @@ export type RequestPayoutError =
 
 export type UpdatePayoutError = PayoutNotFoundError | InvalidTransitionError;
 
+export type ReturnPayoutError = PayoutNotFoundError | NotReturnableError;
+
 export interface PayoutService {
   /** Reserves `amount` from the wallet and creates a pending payout. */
   request(walletId: string, amount: number): Result<Payout, RequestPayoutError>;
@@ -34,6 +37,11 @@ export interface PayoutService {
   retry(payoutId: string): Result<Payout, UpdatePayoutError>;
   /** Cancels a payout that hasn't been paid and returns the reserved funds to the wallet. */
   cancel(payoutId: string): Result<Payout, UpdatePayoutError>;
+  /**
+   * Records that the bank sent a paid payout back: credits the ledger and returns the funds
+   * to the wallet. The payout stays `paid` and gets a `returnedAt`; it can be returned once.
+   */
+  markReturned(payoutId: string): Result<Payout, ReturnPayoutError>;
   get(payoutId: string): Payout | undefined;
   /** Payouts that have not reached a terminal status, oldest first. */
   listOpen(): readonly Payout[];
@@ -73,14 +81,16 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
     }
   };
 
+  const notFound = (payoutId: string): PayoutNotFoundError => ({
+    code: 'PAYOUT_NOT_FOUND',
+    message: `payout ${payoutId} does not exist`,
+    payoutId,
+  });
+
   const move = (payoutId: string, to: PayoutStatus): Result<Payout, UpdatePayoutError> => {
     const current = payouts.get(payoutId);
     if (current === undefined) {
-      return err({
-        code: 'PAYOUT_NOT_FOUND',
-        message: `payout ${payoutId} does not exist`,
-        payoutId,
-      });
+      return err(notFound(payoutId));
     }
     const next = transition(current, to);
     if (!next.ok) {
@@ -129,6 +139,39 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
     markFailed: (payoutId) => move(payoutId, 'failed'),
     retry: (payoutId) => move(payoutId, 'pending'),
     cancel: (payoutId) => move(payoutId, 'cancelled'),
+
+    markReturned(payoutId) {
+      const current = payouts.get(payoutId);
+      if (current === undefined) {
+        return err(notFound(payoutId));
+      }
+      if (current.status !== 'paid' || current.returnedAt !== undefined) {
+        const reason = current.status === 'paid' ? 'has already been returned' : 'is not paid';
+        return err({
+          code: 'NOT_RETURNABLE',
+          message: `payout ${payoutId} ${reason} (status ${current.status})`,
+          payoutId,
+          status: current.status,
+        });
+      }
+      const entry = ledger.append({
+        account: current.walletId,
+        direction: 'credit',
+        amount: current.amount,
+        description: `payout ${current.id} returned`,
+      });
+      if (!entry.ok) {
+        throw new Error(`could not record return of payout ${current.id}: ${entry.error.message}`);
+      }
+      const refund = wallets.deposit(current.walletId, current.amount);
+      if (!refund.ok) {
+        throw new Error(`could not refund payout ${current.id}: ${refund.error.message}`);
+      }
+      const now = clock();
+      const updated: Payout = Object.freeze({ ...current, returnedAt: now, updatedAt: now });
+      payouts.set(payoutId, updated);
+      return ok(updated);
+    },
 
     get(payoutId) {
       return payouts.get(payoutId);
