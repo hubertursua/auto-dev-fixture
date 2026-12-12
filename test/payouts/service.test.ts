@@ -277,4 +277,11 @@ describe('daily payout limit', () => {
       error: { code: 'INSUFFICIENT_FUNDS' },
     });
   });
+
+  it('reports a missing wallet rather than the limit', () => {
+    expect(payouts.request('missing', 6_000)).toMatchObject({
+      ok: false,
+      error: { code: 'WALLET_NOT_FOUND', walletId: 'missing' },
+    });
+  });
 });

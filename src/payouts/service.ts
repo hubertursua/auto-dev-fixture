@@ -137,6 +137,10 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       }
       const now = clock();
       if (config.payoutLimit !== undefined) {
+        const wallet = wallets.get(walletId);
+        if (!wallet.ok) {
+          return wallet;
+        }
         const used = requestedOnDay(walletId, now);
         if (used + valid.value > config.payoutLimit) {
           return err({
