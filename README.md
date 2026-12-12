@@ -20,7 +20,9 @@ does no I/O; callers own persistence and transport.
 - **Ledger** entries are append-only credits and debits; balances are derived
   from the entries. `createLedger({ openingBalances })` lets accounts migrated
   from another system start from a given balance (in minor units, may be
-  negative) instead of 0; entries then move it from there. An opening balance
+  negative) instead of 0. Each non-zero opening balance is posted as an entry
+  (`OPENING_BALANCE_DESCRIPTION`) when the ledger is created, so it shows up in
+  `entries()`; later entries move the balance from there. An opening balance
   that isn't a safe integer makes `createLedger` throw.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
   cancelling returns it; paying records a debit in the ledger.
