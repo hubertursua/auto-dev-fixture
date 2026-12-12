@@ -122,6 +122,11 @@ describe('ledger opening balances', () => {
     expect(ledger.balance('y')).toBe(300);
   });
 
+  it('posts integer-like accounts first, ascending, as Object.entries orders them', () => {
+    const ledger = createLedger({ clock, openingBalances: { x: 1, '200': 5, '100': 7 } });
+    expect(ledger.entries().map((e) => e.account)).toEqual(['100', '200', 'x']);
+  });
+
   it('includes opening balances in the entries the balance helpers read', () => {
     const ledger = createLedger({ clock, openingBalances: { a: 1_000, b: -400 } });
     ledger.append({ account: 'a', direction: 'debit', amount: 100, description: '' });

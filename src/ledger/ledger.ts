@@ -25,8 +25,9 @@ export interface LedgerOptions {
   readonly clock?: Clock;
   /**
    * Balance, in minor units, that each account starts from; it may be negative.
-   * Each non-zero balance is posted as the ledger's first entries, in the
-   * object's order: a credit for a positive balance, a debit for a negative
+   * Each non-zero balance is posted as the ledger's first entries, in
+   * `Object.entries` order (integer-like account keys such as `'100'` come
+   * first, ascending, then the rest in insertion order): a credit for a positive balance, a debit for a negative
    * one, described {@link OPENING_BALANCE_DESCRIPTION}. A balance of 0 posts
    * nothing. `createLedger` throws if any balance is not a safe integer.
    */
