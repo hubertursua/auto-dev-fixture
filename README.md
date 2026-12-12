@@ -20,7 +20,10 @@ does no I/O; callers own persistence and transport.
 - **Ledger** entries are append-only credits and debits; balances are derived
   from the entries.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
-  cancelling returns it; paying records a debit in the ledger.
+  cancelling returns it; paying records a debit in the ledger. When
+  `payoutLimit` is configured, a wallet's payouts requested on the same UTC day
+  (cancelled ones excluded) may total at most that amount; a request that would
+  go over it returns `PAYOUT_LIMIT_EXCEEDED`. There is no limit by default.
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |
