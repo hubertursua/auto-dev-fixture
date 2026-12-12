@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateAmount } from '../../src/validation/amount.js';
+import { validateAmount, validateEntryAmount } from '../../src/validation/amount.js';
 
 describe('validateAmount', () => {
   it('accepts positive safe integers up to the largest one', () => {
@@ -13,6 +13,26 @@ describe('validateAmount', () => {
   it('rejects zero, negatives, fractions and unsafe integers', () => {
     for (const amount of [0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
       expect(validateAmount(amount)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_AMOUNT', amount },
+      });
+    }
+  });
+});
+
+describe('validateEntryAmount', () => {
+  it('accepts zero and positive safe integers up to the largest one', () => {
+    expect(validateEntryAmount(0)).toEqual({ ok: true, value: 0 });
+    expect(validateEntryAmount(1)).toEqual({ ok: true, value: 1 });
+    expect(validateEntryAmount(Number.MAX_SAFE_INTEGER)).toEqual({
+      ok: true,
+      value: Number.MAX_SAFE_INTEGER,
+    });
+  });
+
+  it('rejects negatives, fractions and unsafe integers', () => {
+    for (const amount of [-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(validateEntryAmount(amount)).toMatchObject({
         ok: false,
         error: { code: 'INVALID_AMOUNT', amount },
       });

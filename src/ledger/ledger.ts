@@ -1,6 +1,6 @@
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { ok, type InvalidAmountError, type Result } from '../errors.js';
-import { validateAmount } from '../validation/amount.js';
+import { validateEntryAmount } from '../validation/amount.js';
 import { balanceOf, type EntryDirection, type LedgerEntry } from './balance.js';
 
 export interface EntryInput {
@@ -11,7 +11,10 @@ export interface EntryInput {
 }
 
 export interface Ledger {
-  /** Adds an entry to the end of the ledger. Entries are never changed or removed. */
+  /**
+   * Adds an entry to the end of the ledger. Entries are never changed or removed.
+   * The amount may be 0, e.g. to record a waived fee.
+   */
   append(input: EntryInput): Result<LedgerEntry, InvalidAmountError>;
   /** All entries in posting order, or only those for `account`. */
   entries(account?: string): readonly LedgerEntry[];
@@ -29,7 +32,7 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
 
   return {
     append(input) {
-      const amount = validateAmount(input.amount);
+      const amount = validateEntryAmount(input.amount);
       if (!amount.ok) {
         return amount;
       }

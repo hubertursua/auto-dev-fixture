@@ -18,7 +18,8 @@ does no I/O; callers own persistence and transport.
 - **Wallets** hold an available balance. `withdraw` returns
   `INSUFFICIENT_FUNDS` rather than going negative.
 - **Ledger** entries are append-only credits and debits; balances are derived
-  from the entries.
+  from the entries. Unlike wallet and payout amounts, an entry amount may be 0
+  (e.g. to record a waived fee); negative amounts are still rejected.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
   cancelling returns it; paying records a debit in the ledger.
 

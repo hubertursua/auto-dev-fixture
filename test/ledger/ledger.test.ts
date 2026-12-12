@@ -28,6 +28,23 @@ describe('ledger', () => {
     });
   });
 
+  it('appends a zero-amount entry, e.g. a waived fee, without moving the balance', () => {
+    const ledger = createLedger({ clock });
+    ledger.append({ account: 'a', direction: 'credit', amount: 100, description: 'top up' });
+    const result = ledger.append({
+      account: 'a',
+      direction: 'debit',
+      amount: 0,
+      description: 'fee (waived)',
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      value: { account: 'a', direction: 'debit', amount: 0, description: 'fee (waived)' },
+    });
+    expect(ledger.entries('a')).toHaveLength(2);
+    expect(ledger.balance('a')).toBe(100);
+  });
+
   it('rejects an invalid amount without appending', () => {
     const ledger = createLedger({ clock });
     const result = ledger.append({
