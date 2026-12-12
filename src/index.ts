@@ -26,6 +26,7 @@ export {
   listAllowedCategories,
 } from './records/categories.js';
 export type { RecordContext } from './records/categories.js';
+export { CSV_COLUMNS, toCsvRow } from './records/export.js';
 export { createRecordStore } from './records/store.js';
 export type {
   Page,
