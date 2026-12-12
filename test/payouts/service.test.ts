@@ -138,8 +138,12 @@ describe('payout service', () => {
     };
 
     it('puts the money back in the wallet and credits the ledger, keeping the payout paid', () => {
+      const returnedAt = new Date('2025-07-03T09:30:00Z');
+      let now = requestedAt;
+      payouts = createPayoutService({ wallets, ledger, clock: () => now });
       const id = paidOut(2_500);
       expect(balance()).toBe(7_500);
+      now = returnedAt;
       expect(payouts.markReturned(id)).toEqual({
         ok: true,
         value: {
@@ -148,8 +152,8 @@ describe('payout service', () => {
           amount: 2_500,
           status: 'paid',
           requestedAt,
-          updatedAt: requestedAt,
-          returnedAt: requestedAt,
+          updatedAt: returnedAt,
+          returnedAt,
         },
       });
       expect(balance()).toBe(10_000);
@@ -157,7 +161,7 @@ describe('payout service', () => {
         { direction: 'debit', amount: 2_500, description: `payout ${id}` },
         { direction: 'credit', amount: 2_500, description: `payout ${id} returned` },
       ]);
-      expect(payouts.get(id)).toMatchObject({ status: 'paid', returnedAt: requestedAt });
+      expect(payouts.get(id)).toMatchObject({ status: 'paid', returnedAt });
     });
 
     it('returns a payout only once', () => {
