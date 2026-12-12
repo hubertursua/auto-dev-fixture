@@ -1,0 +1,4 @@
+# Written by tools/eval-run.py for eval 312 of run bench-v7-20261211.
+branches:
+  base: eval/bench-v7-20261211/e312/base
+  prefix: eval/bench-v7-20261211/e312/work
