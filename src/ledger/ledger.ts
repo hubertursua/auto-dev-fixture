@@ -20,14 +20,44 @@ export interface Ledger {
 
 export interface LedgerOptions {
   readonly clock?: Clock;
+  /**
+   * Balance each account starts from, in minor units (may be negative), for
+   * accounts carried over from another system. Each non-zero balance is posted
+   * as an `Opening balance` entry when the ledger is created: a credit if
+   * positive, a debit if negative. A balance that isn't a safe integer throws.
+   */
+  readonly openingBalances?: Readonly<Record<string, number>>;
+}
+
+const OPENING_BALANCE_DESCRIPTION = 'Opening balance';
+
+function openingEntries(openingBalances: Readonly<Record<string, number>>): EntryInput[] {
+  const inputs: EntryInput[] = [];
+  for (const [account, balance] of Object.entries(openingBalances)) {
+    if (!Number.isSafeInteger(balance)) {
+      throw new Error(
+        `opening balance for account ${account} must be a safe integer number of minor units, got ${String(balance)}`,
+      );
+    }
+    if (balance !== 0) {
+      inputs.push({
+        account,
+        direction: balance > 0 ? 'credit' : 'debit',
+        amount: Math.abs(balance),
+        description: OPENING_BALANCE_DESCRIPTION,
+      });
+    }
+  }
+  return inputs;
 }
 
 export function createLedger(options: LedgerOptions = {}): Ledger {
   const clock = options.clock ?? systemClock;
   const nextId = sequentialIds('ent');
   const posted: LedgerEntry[] = [];
+  const opening = openingEntries(options.openingBalances ?? {});
 
-  return {
+  const ledger: Ledger = {
     append(input) {
       const amount = validateAmount(input.amount);
       if (!amount.ok) {
@@ -56,4 +86,9 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
       return balanceOf(posted, account);
     },
   };
+
+  for (const input of opening) {
+    ledger.append(input);
+  }
+  return ledger;
 }
