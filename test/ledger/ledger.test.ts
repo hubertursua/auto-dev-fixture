@@ -66,4 +66,70 @@ describe('ledger', () => {
     expect(ledger.balance('a')).toBe(380);
     expect(ledger.balance('b')).toBe(0);
   });
+
+  describe('opening balances', () => {
+    it('starts each account from its opening balance', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000, b: -250 } });
+      expect(ledger.balance('a')).toBe(1_000);
+      expect(ledger.balance('b')).toBe(-250);
+      expect(ledger.balance('c')).toBe(0);
+      expect(ledger.entries()).toHaveLength(0);
+    });
+
+    it('moves the balance from the opening figure with later entries', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000, b: -250 } });
+      ledger.append({ account: 'a', direction: 'debit', amount: 1_200, description: '' });
+      ledger.append({ account: 'b', direction: 'credit', amount: 100, description: '' });
+      ledger.append({ account: 'c', direction: 'credit', amount: 5, description: '' });
+      expect(ledger.balance('a')).toBe(-200);
+      expect(ledger.balance('b')).toBe(-150);
+      expect(ledger.balance('c')).toBe(5);
+    });
+
+    it('does not record opening balances as entries', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000 } });
+      const first = ledger.append({
+        account: 'a',
+        direction: 'credit',
+        amount: 1,
+        description: '',
+      });
+      expect(first).toMatchObject({ ok: true, value: { id: 'ent_1', sequence: 1 } });
+      expect(ledger.entries('a')).toHaveLength(1);
+    });
+
+    it('accepts zero and negative zero', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 0, b: -0 } });
+      expect(ledger.balance('a')).toBe(0);
+      expect(ledger.balance('b')).toBe(0);
+    });
+
+    it('ignores changes to the options object after creation', () => {
+      const openingBalances: Record<string, number> = { a: 100 };
+      const ledger = createLedger({ clock, openingBalances });
+      openingBalances.a = 999;
+      openingBalances.b = 50;
+      expect(ledger.balance('a')).toBe(100);
+      expect(ledger.balance('b')).toBe(0);
+    });
+
+    it('does not treat inherited object properties as accounts', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1 } });
+      expect(ledger.balance('toString')).toBe(0);
+      expect(ledger.balance('__proto__')).toBe(0);
+    });
+
+    it.each([
+      ['a fraction', 10.5],
+      ['NaN', Number.NaN],
+      ['Infinity', Number.POSITIVE_INFINITY],
+      ['-Infinity', Number.NEGATIVE_INFINITY],
+      ['an unsafe integer', Number.MAX_SAFE_INTEGER + 1],
+      ['a string', '100' as unknown as number],
+    ])('throws when an opening balance is %s', (_label, balance) => {
+      expect(() => createLedger({ clock, openingBalances: { a: 10, b: balance } })).toThrow(
+        /opening balance for account b must be a safe integer/,
+      );
+    });
+  });
 });
