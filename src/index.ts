@@ -8,6 +8,7 @@ export type {
   WalletExistsError,
   PayoutNotFoundError,
   BelowMinimumPayoutError,
+  PayoutLimitExceededError,
   InvalidTransitionError,
   InvalidDateError,
   InvalidPageError,
