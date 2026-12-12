@@ -20,14 +20,38 @@ export interface Ledger {
 
 export interface LedgerOptions {
   readonly clock?: Clock;
+  /**
+   * Balance each account starts from, in minor units (may be negative), for
+   * accounts carried over from another system. When the ledger is created, each
+   * non-zero balance is posted as an entry described as `Opening balance`: a
+   * credit for a positive balance, a debit for a negative one. A zero balance
+   * posts nothing. Entries are posted in the object's key order.
+   *
+   * Throws if a balance is not a safe integer.
+   */
+  readonly openingBalances?: Readonly<Record<string, number>>;
+}
+
+const OPENING_BALANCE_DESCRIPTION = 'Opening balance';
+
+function assertOpeningBalances(openingBalances: readonly [string, number][]): void {
+  for (const [account, balance] of openingBalances) {
+    if (!Number.isSafeInteger(balance)) {
+      throw new Error(
+        `opening balance for account ${account} must be a safe integer, got ${String(balance)}`,
+      );
+    }
+  }
 }
 
 export function createLedger(options: LedgerOptions = {}): Ledger {
   const clock = options.clock ?? systemClock;
   const nextId = sequentialIds('ent');
   const posted: LedgerEntry[] = [];
+  const openingBalances = Object.entries(options.openingBalances ?? {});
+  assertOpeningBalances(openingBalances);
 
-  return {
+  const ledger: Ledger = {
     append(input) {
       const amount = validateAmount(input.amount);
       if (!amount.ok) {
@@ -56,4 +80,17 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
       return balanceOf(posted, account);
     },
   };
+
+  for (const [account, balance] of openingBalances) {
+    if (balance !== 0) {
+      ledger.append({
+        account,
+        direction: balance > 0 ? 'credit' : 'debit',
+        amount: Math.abs(balance),
+        description: OPENING_BALANCE_DESCRIPTION,
+      });
+    }
+  }
+
+  return ledger;
 }
