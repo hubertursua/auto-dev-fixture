@@ -25,9 +25,12 @@ export interface LedgerOptions {
   readonly clock?: Clock;
   /**
    * Balance each account starts from, in minor units (may be negative). Each
-   * non-zero balance is posted as the ledger's first entries, in key order: a
-   * credit for a positive balance, a debit for a negative one, described as
+   * non-zero balance is posted as one of the ledger's first entries: a credit
+   * for a positive balance, a debit for a negative one, described as
    * {@link OPENING_BALANCE_DESCRIPTION}. A zero balance posts nothing.
+   * Entries follow `Object.entries` order, so integer-like account names come
+   * first, in ascending order. Opening entries have no offsetting side, so
+   * `netTotal` of the ledger's entries is the sum of the opening balances.
    * Throws if any balance is not a safe integer.
    */
   readonly openingBalances?: Readonly<Record<string, number>>;

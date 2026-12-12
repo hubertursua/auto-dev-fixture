@@ -128,6 +128,11 @@ describe('ledger opening balances', () => {
     expect(ledger.balance('a')).toBe(0);
   });
 
+  it('posts integer-like account names first, in ascending order', () => {
+    const ledger = createLedger({ clock, openingBalances: { acct: 5, '20': 1, '3': 2 } });
+    expect(ledger.entries().map((e) => e.account)).toEqual(['3', '20', 'acct']);
+  });
+
   it('accepts the largest safe balances', () => {
     const ledger = createLedger({
       clock,
