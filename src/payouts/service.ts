@@ -14,7 +14,13 @@ import {
 import type { Ledger } from '../ledger/ledger.js';
 import { validateAmount } from '../validation/amount.js';
 import type { WalletStore } from '../wallet/wallet.js';
-import { isTerminal, transition, type Payout, type PayoutStatus } from './status.js';
+import {
+  PAYOUT_STATUSES,
+  isTerminal,
+  transition,
+  type Payout,
+  type PayoutStatus,
+} from './status.js';
 
 export type RequestPayoutError =
   InvalidAmountError | BelowMinimumPayoutError | WalletNotFoundError | InsufficientFundsError;
@@ -37,6 +43,17 @@ export interface PayoutService {
   get(payoutId: string): Payout | undefined;
   /** Payouts that have not reached a terminal status, oldest first. */
   listOpen(): readonly Payout[];
+  /**
+   * Payouts requested from `walletId`, in any status, oldest first. With
+   * `options.status`, only those currently in that status. An unknown wallet
+   * gets an empty list. Each call returns a new array.
+   */
+  listByWallet(walletId: string, options?: ListPayoutsOptions): readonly Payout[];
+}
+
+export interface ListPayoutsOptions {
+  /** Only payouts currently in this status. */
+  readonly status?: PayoutStatus;
 }
 
 export interface PayoutServiceDeps {
@@ -136,6 +153,16 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
 
     listOpen() {
       return [...payouts.values()].filter((payout) => !isTerminal(payout.status));
+    },
+
+    listByWallet(walletId, { status } = {}) {
+      if (status !== undefined && !PAYOUT_STATUSES.includes(status)) {
+        throw new Error(`unknown payout status: ${String(status)}`);
+      }
+      return [...payouts.values()].filter(
+        (payout) =>
+          payout.walletId === walletId && (status === undefined || payout.status === status),
+      );
     },
   };
 }
