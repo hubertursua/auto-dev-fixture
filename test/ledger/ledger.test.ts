@@ -66,4 +66,76 @@ describe('ledger', () => {
     expect(ledger.balance('a')).toBe(380);
     expect(ledger.balance('b')).toBe(0);
   });
+
+  describe('opening balances', () => {
+    it('posts each opening balance as an entry, debiting negative ones', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000, b: -250 } });
+      expect(ledger.entries()).toEqual([
+        {
+          id: 'ent_1',
+          sequence: 1,
+          account: 'a',
+          direction: 'credit',
+          amount: 1_000,
+          description: 'opening balance',
+          postedAt,
+        },
+        {
+          id: 'ent_2',
+          sequence: 2,
+          account: 'b',
+          direction: 'debit',
+          amount: 250,
+          description: 'opening balance',
+          postedAt,
+        },
+      ]);
+      expect(Object.isFrozen(ledger.entries()[0])).toBe(true);
+      expect(ledger.balance('a')).toBe(1_000);
+      expect(ledger.balance('b')).toBe(-250);
+    });
+
+    it('moves balances on from the opening figure', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000 } });
+      const debit = ledger.append({
+        account: 'a',
+        direction: 'debit',
+        amount: 300,
+        description: 'fee',
+      });
+      expect(debit).toMatchObject({ ok: true, value: { id: 'ent_2', sequence: 2 } });
+      expect(ledger.balance('a')).toBe(700);
+      expect(ledger.entries('a').map((e) => e.description)).toEqual(['opening balance', 'fee']);
+      expect(ledger.balance('c')).toBe(0);
+    });
+
+    it('posts no entry for a zero opening balance', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 0, b: 5 } });
+      expect(ledger.entries().map((e) => e.account)).toEqual(['b']);
+      expect(ledger.entries()[0]?.sequence).toBe(1);
+      expect(ledger.balance('a')).toBe(0);
+    });
+
+    it('ignores inherited keys', () => {
+      const openingBalances = Object.create({ inherited: 10 }) as Record<string, number>;
+      openingBalances.own = 20;
+      const ledger = createLedger({ clock, openingBalances });
+      expect(ledger.entries().map((e) => e.account)).toEqual(['own']);
+      expect(ledger.balance('inherited')).toBe(0);
+    });
+
+    it.each([1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53, -(2 ** 53)])(
+      'throws for an opening balance of %s',
+      (balance) => {
+        expect(() => createLedger({ clock, openingBalances: { a: 10, b: balance } })).toThrow(
+          /opening balance for b must be a safe integer/,
+        );
+      },
+    );
+
+    it('behaves as before without opening balances', () => {
+      expect(createLedger({ clock, openingBalances: {} }).entries()).toHaveLength(0);
+      expect(createLedger({ clock }).entries()).toHaveLength(0);
+    });
+  });
 });
