@@ -258,6 +258,25 @@ describe('payout service', () => {
       expect(balance()).toBe(8_300);
     });
 
+    it('posts no ledger credit when the refund fails', () => {
+      const brokenWallets: WalletStore = {
+        ...wallets,
+        deposit: (walletId) => ({
+          ok: false,
+          error: {
+            code: 'WALLET_NOT_FOUND',
+            message: `wallet ${walletId} does not exist`,
+            walletId,
+          },
+        }),
+      };
+      payouts = createPayoutService({ wallets: brokenWallets, ledger, clock });
+      const id = paidOut(2_500);
+      expect(() => payouts.markReturned(id)).toThrow(`could not refund payout ${id}`);
+      expect(ledger.entries('w1')).toHaveLength(1);
+      expect(payouts.get(id)?.returnedAt).toBeUndefined();
+    });
+
     it('does not let a returned payout be cancelled', () => {
       const id = paidOut(2_500);
       payouts.markReturned(id);

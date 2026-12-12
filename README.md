@@ -37,8 +37,8 @@ does no I/O; callers own persistence and transport.
   When the bank sends a paid payout back (closed account, wrong details),
   `markReturned` records it: the ledger gets a credit for the amount, the
   wallet gets the money back, and the payout stays `paid` with a `returnedAt`
-  date. A payout can be returned once; anything else (not paid, or already
-  returned) returns `NOT_RETURNABLE`.
+  date. A payout can be returned once: one that is not paid, or already
+  returned, gets `NOT_RETURNABLE`, and an unknown id `PAYOUT_NOT_FOUND`.
 
 - **The books balance.** For every wallet, the money deposited into it equals
   its available balance, plus the amounts its open payouts (`pending`,
