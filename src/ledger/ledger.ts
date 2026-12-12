@@ -88,7 +88,12 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
   };
 
   for (const input of opening) {
-    ledger.append(input);
+    const entry = ledger.append(input);
+    if (!entry.ok) {
+      throw new Error(
+        `could not post opening balance for account ${input.account}: ${entry.error.message}`,
+      );
+    }
   }
   return ledger;
 }
