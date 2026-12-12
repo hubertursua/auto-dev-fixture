@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { withOverrides } from '../../src/config.js';
 import { createLedger, type Ledger } from '../../src/ledger/ledger.js';
-import { createPayoutService, type PayoutService } from '../../src/payouts/service.js';
+import {
+  createPayoutService,
+  type ListPayoutsOptions,
+  type PayoutService,
+} from '../../src/payouts/service.js';
 import { createWalletStore, type WalletStore } from '../../src/wallet/wallet.js';
 
 const requestedAt = new Date('2025-07-01T08:00:00Z');
@@ -201,8 +205,8 @@ describe('payout service', () => {
       payouts.retry(retried);
       payouts.cancel(cancelled);
 
-      const ids = (status: Parameters<PayoutService['listByWallet']>[1]) =>
-        payouts.listByWallet('w1', status).map((p) => p.id);
+      const ids = (options: ListPayoutsOptions) =>
+        payouts.listByWallet('w1', options).map((p) => p.id);
       expect(ids({ status: 'pending' })).toEqual([pending, retried]);
       expect(ids({ status: 'approved' })).toEqual([approved]);
       expect(ids({ status: 'failed' })).toEqual([]);
