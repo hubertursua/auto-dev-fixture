@@ -138,4 +138,139 @@ describe('payout service', () => {
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
   });
+
+  describe('markReturned', () => {
+    const returnedAt = new Date('2025-07-03T09:30:00Z');
+    let now: Date;
+
+    const paid = (amount: number): string => {
+      const id = requested(amount);
+      payouts.approve(id);
+      payouts.startProcessing(id);
+      const result = payouts.markPaid(id);
+      if (!result.ok) throw new Error(result.error.message);
+      return id;
+    };
+
+    beforeEach(() => {
+      now = requestedAt;
+      ledger = createLedger({ clock: () => now });
+      payouts = createPayoutService({ wallets, ledger, clock: () => now });
+    });
+
+    it('puts the money back in the wallet and credits the ledger, keeping the payout paid', () => {
+      const id = paid(2_500);
+      expect(balance()).toBe(7_500);
+      now = returnedAt;
+      expect(payouts.markReturned(id)).toEqual({
+        ok: true,
+        value: {
+          id,
+          walletId: 'w1',
+          amount: 2_500,
+          status: 'paid',
+          requestedAt,
+          updatedAt: returnedAt,
+          returnedAt,
+        },
+      });
+      expect(balance()).toBe(10_000);
+      expect(ledger.entries('w1')).toMatchObject([
+        { direction: 'debit', amount: 2_500, description: `payout ${id}` },
+        { direction: 'credit', amount: 2_500, description: `return of payout ${id}` },
+      ]);
+      expect(ledger.balance('w1')).toBe(0);
+      expect(payouts.get(id)).toMatchObject({ status: 'paid', returnedAt });
+    });
+
+    it('returns a payout only once', () => {
+      const id = paid(2_500);
+      payouts.markReturned(id);
+      expect(payouts.markReturned(id)).toEqual({
+        ok: false,
+        error: {
+          code: 'NOT_RETURNABLE',
+          message: `cannot return payout ${id}: it was already returned`,
+          payoutId: id,
+          status: 'paid',
+        },
+      });
+      expect(balance()).toBe(10_000);
+      expect(ledger.entries('w1')).toHaveLength(2);
+    });
+
+    it('refuses a payout that is not paid and changes nothing', () => {
+      const pending = requested(500);
+      const approved = requested(500);
+      payouts.approve(approved);
+      const processing = requested(500);
+      payouts.approve(processing);
+      payouts.startProcessing(processing);
+      const failed = requested(500);
+      payouts.approve(failed);
+      payouts.startProcessing(failed);
+      payouts.markFailed(failed);
+      const cancelled = requested(500);
+      payouts.cancel(cancelled);
+      const before = {
+        balance: balance(),
+        payouts: [pending, approved, processing, failed, cancelled].map((id) => payouts.get(id)),
+      };
+
+      for (const [id, status] of [
+        [pending, 'pending'],
+        [approved, 'approved'],
+        [processing, 'processing'],
+        [failed, 'failed'],
+        [cancelled, 'cancelled'],
+      ] as const) {
+        expect(payouts.markReturned(id)).toEqual({
+          ok: false,
+          error: {
+            code: 'NOT_RETURNABLE',
+            message: `cannot return payout ${id}: it is ${status}`,
+            payoutId: id,
+            status,
+          },
+        });
+      }
+      expect(balance()).toBe(before.balance);
+      expect(
+        [pending, approved, processing, failed, cancelled].map((id) => payouts.get(id)),
+      ).toEqual(before.payouts);
+      expect(ledger.entries()).toHaveLength(0);
+    });
+
+    it('reports an unknown payout', () => {
+      expect(payouts.markReturned('po_404')).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_NOT_FOUND', payoutId: 'po_404' },
+      });
+    });
+
+    it('leaves a returned payout terminal and out of the open list', () => {
+      const id = paid(2_500);
+      payouts.markReturned(id);
+      expect(payouts.cancel(id)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_TRANSITION', from: 'paid', to: 'cancelled' },
+      });
+      expect(payouts.listOpen()).toEqual([]);
+      expect(balance()).toBe(10_000);
+    });
+
+    it('keeps the books balanced', () => {
+      const returned = paid(2_500);
+      paid(1_000);
+      const open = requested(700);
+      payouts.markReturned(returned);
+      const reserved = payouts
+        .listOpen()
+        .filter((p) => p.walletId === 'w1')
+        .reduce((total, p) => total + p.amount, 0);
+      expect(reserved).toBe(payouts.get(open)?.amount);
+      const paidOut = -ledger.balance('w1');
+      expect(balance() + reserved + paidOut).toBe(10_000);
+    });
+  });
 });

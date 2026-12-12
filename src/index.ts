@@ -7,6 +7,7 @@ export type {
   WalletNotFoundError,
   WalletExistsError,
   PayoutNotFoundError,
+  NotReturnableError,
   BelowMinimumPayoutError,
   InvalidTransitionError,
   InvalidDateError,
@@ -43,6 +44,7 @@ export type {
   PayoutService,
   PayoutServiceDeps,
   RequestPayoutError,
+  ReturnPayoutError,
   UpdatePayoutError,
 } from './payouts/service.js';
 
