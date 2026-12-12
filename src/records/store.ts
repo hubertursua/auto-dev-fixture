@@ -119,7 +119,8 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
           pageSize,
         });
       }
-      // Creation already rejects disallowed categories; this keeps `list` honest regardless.
+      // Defensive: creation already rejects disallowed categories, so this filter should
+      // never remove anything today. It guards `list` if records ever enter another way.
       const matching = [...records.values()].filter(
         (record) => record.context === context && isAllowedCategory(context, record.category),
       );

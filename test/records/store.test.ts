@@ -174,7 +174,7 @@ describe('list', () => {
     expect(store.list('adjustment')).toMatchObject({ ok: true, value: { total: 1 } });
   });
 
-  it('only lists records whose category is allowed for the context', () => {
+  it('lists only the refunds that were accepted, never a rejected category', () => {
     const store = createRecordStore({ clock });
     const refund = (category: string, reference: string): RecordInput => ({
       context: 'refund',
