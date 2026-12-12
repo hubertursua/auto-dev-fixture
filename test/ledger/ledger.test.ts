@@ -66,4 +66,79 @@ describe('ledger', () => {
     expect(ledger.balance('a')).toBe(380);
     expect(ledger.balance('b')).toBe(0);
   });
+
+  describe('opening balances', () => {
+    it('posts each opening balance as an entry, credits for positive and debits for negative', () => {
+      const ledger = createLedger({ clock, openingBalances: { acct_1: 5_000, acct_2: -1_200 } });
+      expect(ledger.entries()).toEqual([
+        {
+          id: 'ent_1',
+          sequence: 1,
+          account: 'acct_1',
+          direction: 'credit',
+          amount: 5_000,
+          description: 'Opening balance',
+          postedAt,
+        },
+        {
+          id: 'ent_2',
+          sequence: 2,
+          account: 'acct_2',
+          direction: 'debit',
+          amount: 1_200,
+          description: 'Opening balance',
+          postedAt,
+        },
+      ]);
+      expect(ledger.balance('acct_1')).toBe(5_000);
+      expect(ledger.balance('acct_2')).toBe(-1_200);
+      expect(ledger.balance('acct_3')).toBe(0);
+    });
+
+    it('moves the balance from the opening figure with later entries', () => {
+      const ledger = createLedger({ clock, openingBalances: { acct_1: 5_000, acct_2: -1_200 } });
+      const next = ledger.append({
+        account: 'acct_1',
+        direction: 'credit',
+        amount: 300,
+        description: 'top up',
+      });
+      ledger.append({ account: 'acct_1', direction: 'debit', amount: 1_000, description: 'fee' });
+      ledger.append({ account: 'acct_2', direction: 'credit', amount: 200, description: '' });
+      expect(next).toMatchObject({ ok: true, value: { id: 'ent_3', sequence: 3 } });
+      expect(ledger.balance('acct_1')).toBe(4_300);
+      expect(ledger.balance('acct_2')).toBe(-1_000);
+      expect(ledger.entries('acct_1').map((e) => e.description)).toEqual([
+        'Opening balance',
+        'top up',
+        'fee',
+      ]);
+    });
+
+    it('posts no entry for a zero opening balance', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 0, b: 7 } });
+      expect(ledger.entries()).toEqual([
+        expect.objectContaining({ id: 'ent_1', sequence: 1, account: 'b', amount: 7 }),
+      ]);
+      expect(ledger.balance('a')).toBe(0);
+    });
+
+    it.each([1.5, Number.NaN, Number.POSITIVE_INFINITY, -(2 ** 53), 2 ** 53])(
+      'throws for an opening balance of %s',
+      (balance) => {
+        expect(() => createLedger({ clock, openingBalances: { ok: 100, bad: balance } })).toThrow(
+          /opening balance for bad must be a safe integer/,
+        );
+      },
+    );
+
+    it('accepts the largest safe integers in either direction', () => {
+      const ledger = createLedger({
+        clock,
+        openingBalances: { hi: Number.MAX_SAFE_INTEGER, lo: Number.MIN_SAFE_INTEGER },
+      });
+      expect(ledger.balance('hi')).toBe(Number.MAX_SAFE_INTEGER);
+      expect(ledger.balance('lo')).toBe(Number.MIN_SAFE_INTEGER);
+    });
+  });
 });
