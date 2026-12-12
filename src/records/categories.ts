@@ -19,3 +19,8 @@ export function isRecordContext(value: string): value is RecordContext {
 export function listAllowedCategories(context: RecordContext): readonly string[] {
   return ALLOWED_CATEGORIES[context];
 }
+
+/** Whether `category` is accepted for `context`. Matching is exact and case-sensitive. */
+export function isAllowedCategory(context: RecordContext, category: string): boolean {
+  return listAllowedCategories(context).includes(category);
+}

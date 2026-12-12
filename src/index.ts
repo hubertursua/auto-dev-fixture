@@ -22,6 +22,7 @@ export type { Clock } from './clock.js';
 export {
   ALLOWED_CATEGORIES,
   RECORD_CONTEXTS,
+  isAllowedCategory,
   isRecordContext,
   listAllowedCategories,
 } from './records/categories.js';

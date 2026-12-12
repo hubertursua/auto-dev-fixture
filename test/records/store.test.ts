@@ -3,6 +3,7 @@ import { withOverrides } from '../../src/config.js';
 import {
   ALLOWED_CATEGORIES,
   RECORD_CONTEXTS,
+  isAllowedCategory,
   isRecordContext,
   listAllowedCategories,
 } from '../../src/records/categories.js';
@@ -36,6 +37,15 @@ describe('record categories', () => {
     }
   });
 
+  it('allows a category only for its own context, matching exactly', () => {
+    expect(isAllowedCategory('refund', 'duplicate')).toBe(true);
+    expect(isAllowedCategory('invoice', 'goods')).toBe(true);
+    expect(isAllowedCategory('refund', 'goods')).toBe(false);
+    expect(isAllowedCategory('refund', 'fee')).toBe(false);
+    expect(isAllowedCategory('refund', 'Duplicate')).toBe(false);
+    expect(isAllowedCategory('refund', ' duplicate')).toBe(false);
+  });
+
   it('recognises known contexts only', () => {
     expect(isRecordContext('refund')).toBe(true);
     expect(isRecordContext('Refund')).toBe(false);
@@ -60,6 +70,23 @@ describe('createRecord', () => {
     const store = createRecordStore({ clock });
     expect(() => store.createRecord({ ...invoice, ...change })).toThrow(message);
     expect(store.get('rec_1')).toBeUndefined();
+  });
+
+  it.each([
+    ['goods', 'invoice category'],
+    ['shipping', 'invoice category'],
+    ['fee', 'adjustment category'],
+    ['Duplicate', 'different case'],
+    [' duplicate', 'leading space'],
+  ])('throws for a refund with category %j (%s) and stores nothing', (category) => {
+    const store = createRecordStore({ clock });
+    const refund: RecordInput = { context: 'refund', category, amount: 900, reference: 'RF-1' };
+    expect(() => store.createRecord(refund)).toThrow(
+      `category "${category}" is not allowed for refund records`,
+    );
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.list('refund')).toMatchObject({ ok: true, value: { total: 0 } });
+    expect(store.createRecord({ ...refund, category: 'duplicate' }).id).toBe('rec_1');
   });
 
   it('throws for an unknown context', () => {
@@ -89,6 +116,22 @@ describe('createRecords', () => {
     const store = createRecordStore({ clock });
     expect(() => store.createRecords([invoice, { ...invoice, reference: '' }])).toThrow();
     expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
+  it('creates nothing when one input has a category not allowed for its context', () => {
+    const store = createRecordStore({ clock });
+    const refund: RecordInput = {
+      context: 'refund',
+      category: 'duplicate',
+      amount: 900,
+      reference: 'RF-7',
+    };
+    expect(() => store.createRecords([invoice, refund, { ...refund, category: 'goods' }])).toThrow(
+      'category "goods" is not allowed for refund records',
+    );
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+    expect(store.list('refund')).toMatchObject({ ok: true, value: { total: 0 } });
   });
 });
 
