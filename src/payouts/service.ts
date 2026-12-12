@@ -54,6 +54,10 @@ export interface PayoutServiceDeps {
   readonly clock?: Clock;
 }
 
+function notFound(payoutId: string): PayoutNotFoundError {
+  return { code: 'PAYOUT_NOT_FOUND', message: `payout ${payoutId} does not exist`, payoutId };
+}
+
 export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   const { wallets, ledger } = deps;
   const config = deps.config ?? defaultConfig;
@@ -84,11 +88,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   const move = (payoutId: string, to: PayoutStatus): Result<Payout, UpdatePayoutError> => {
     const current = payouts.get(payoutId);
     if (current === undefined) {
-      return err({
-        code: 'PAYOUT_NOT_FOUND',
-        message: `payout ${payoutId} does not exist`,
-        payoutId,
-      });
+      return err(notFound(payoutId));
     }
     const next = transition(current, to);
     if (!next.ok) {
@@ -141,11 +141,7 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
     markReturned(payoutId) {
       const current = payouts.get(payoutId);
       if (current === undefined) {
-        return err({
-          code: 'PAYOUT_NOT_FOUND',
-          message: `payout ${payoutId} does not exist`,
-          payoutId,
-        });
+        return err(notFound(payoutId));
       }
       if (current.status !== 'paid' || current.returnedAt !== undefined) {
         const reason = current.status === 'paid' ? 'has already been returned' : 'is not paid';
