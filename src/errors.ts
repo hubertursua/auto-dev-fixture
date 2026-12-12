@@ -53,6 +53,18 @@ export interface InvalidTransitionError extends LibraryError<'INVALID_TRANSITION
   readonly to: string;
 }
 
+export interface EntryNotFoundError extends LibraryError<'ENTRY_NOT_FOUND'> {
+  readonly entryId: string;
+}
+
+export interface AlreadyReversedError extends LibraryError<'ALREADY_REVERSED'> {
+  readonly entryId: string;
+}
+
+export interface CannotReverseReversalError extends LibraryError<'CANNOT_REVERSE_REVERSAL'> {
+  readonly entryId: string;
+}
+
 export type InvalidDateError = LibraryError<'INVALID_DATE'>;
 
 export interface InvalidPageError extends LibraryError<'INVALID_PAGE'> {
