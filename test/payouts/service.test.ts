@@ -183,7 +183,7 @@ describe('payout service', () => {
 
     it('returns a payout only once', () => {
       const id = paidOut(2_500);
-      payouts.markReturned(id);
+      expect(payouts.markReturned(id).ok).toBe(true);
       now = returnedAt;
       expect(payouts.markReturned(id)).toMatchObject({
         ok: false,
