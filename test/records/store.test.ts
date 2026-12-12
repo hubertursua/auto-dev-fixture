@@ -78,11 +78,12 @@ describe('createRecord', () => {
     ['fee', 'adjustment category'],
     ['Duplicate', 'different case'],
     [' duplicate', 'leading space'],
+    ['x"\ny', 'quote and newline'],
   ])('throws for a refund with category %j (%s) and stores nothing', (category) => {
     const store = createRecordStore({ clock });
     const refund: RecordInput = { context: 'refund', category, amount: 900, reference: 'RF-1' };
     expect(() => store.createRecord(refund)).toThrow(
-      `category "${category}" is not allowed for refund records`,
+      `category ${JSON.stringify(category)} is not allowed for refund records`,
     );
     expect(store.get('rec_1')).toBeUndefined();
     expect(store.list('refund')).toMatchObject({ ok: true, value: { total: 0 } });
