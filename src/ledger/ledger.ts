@@ -20,12 +20,60 @@ export interface Ledger {
 
 export interface LedgerOptions {
   readonly clock?: Clock;
+  /**
+   * Balance each account starts with, in minor units (may be negative). Each
+   * non-zero figure is posted when the ledger is created, before any other
+   * entry: a credit for a positive balance, a debit for a negative one, with
+   * the description {@link OPENING_BALANCE_DESCRIPTION}.
+   */
+  readonly openingBalances?: Readonly<Record<string, number>>;
+}
+
+/** Description of the entries that post opening balances. */
+export const OPENING_BALANCE_DESCRIPTION = 'opening balance';
+
+function assertOpeningBalances(openings: readonly (readonly [string, number])[]): void {
+  for (const [account, balance] of openings) {
+    if (!Number.isSafeInteger(balance)) {
+      throw new Error(
+        `opening balance for ${account} must be an integer number of minor units, got ${String(balance)}`,
+      );
+    }
+  }
 }
 
 export function createLedger(options: LedgerOptions = {}): Ledger {
   const clock = options.clock ?? systemClock;
+  const openings = Object.entries(options.openingBalances ?? {});
+  assertOpeningBalances(openings);
+
   const nextId = sequentialIds('ent');
   const posted: LedgerEntry[] = [];
+
+  const post = (input: EntryInput): LedgerEntry => {
+    const entry: LedgerEntry = Object.freeze({
+      id: nextId(),
+      sequence: posted.length + 1,
+      account: input.account,
+      direction: input.direction,
+      amount: input.amount,
+      description: input.description,
+      postedAt: clock(),
+    });
+    posted.push(entry);
+    return entry;
+  };
+
+  for (const [account, balance] of openings) {
+    if (balance !== 0) {
+      post({
+        account,
+        direction: balance > 0 ? 'credit' : 'debit',
+        amount: Math.abs(balance),
+        description: OPENING_BALANCE_DESCRIPTION,
+      });
+    }
+  }
 
   return {
     append(input) {
@@ -33,17 +81,7 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
       if (!amount.ok) {
         return amount;
       }
-      const entry: LedgerEntry = Object.freeze({
-        id: nextId(),
-        sequence: posted.length + 1,
-        account: input.account,
-        direction: input.direction,
-        amount: amount.value,
-        description: input.description,
-        postedAt: clock(),
-      });
-      posted.push(entry);
-      return ok(entry);
+      return ok(post({ ...input, amount: amount.value }));
     },
 
     entries(account) {
