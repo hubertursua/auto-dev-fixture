@@ -21,6 +21,10 @@ does no I/O; callers own persistence and transport.
   from the entries.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
   cancelling returns it; paying records a debit in the ledger.
+  When `payoutLimit` is configured, a wallet's payouts requested in one UTC
+  calendar day (cancelled ones excluded) may total at most that amount; a
+  request that would go over it returns `PAYOUT_LIMIT_EXCEEDED` with the
+  `limit`. With no `payoutLimit` set there is no limit.
 
   | Status       | Can move to                    |
   | ------------ | ------------------------------ |

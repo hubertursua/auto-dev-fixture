@@ -139,3 +139,130 @@ describe('payout service', () => {
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
   });
 });
+
+describe('payout service daily limit', () => {
+  let now: Date;
+  let wallets: WalletStore;
+  let payouts: PayoutService;
+
+  const at = (iso: string): void => {
+    now = new Date(iso);
+  };
+
+  const balance = (walletId: string): number => {
+    const wallet = wallets.get(walletId);
+    if (!wallet.ok) throw new Error(wallet.error.message);
+    return wallet.value.balance;
+  };
+
+  const requested = (walletId: string, amount: number): string => {
+    const result = payouts.request(walletId, amount);
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value.id;
+  };
+
+  const withLimit = (payoutLimit?: number): PayoutService =>
+    createPayoutService({
+      wallets,
+      ledger: createLedger({ clock: () => now }),
+      clock: () => now,
+      config: payoutLimit === undefined ? withOverrides() : withOverrides({ payoutLimit }),
+    });
+
+  beforeEach(() => {
+    at('2025-07-01T08:00:00Z');
+    wallets = createWalletStore();
+    for (const id of ['w1', 'w2']) {
+      wallets.open(id);
+      wallets.deposit(id, 20_000);
+    }
+    payouts = withLimit(5_000);
+  });
+
+  it('has no limit when none is configured', () => {
+    payouts = withLimit();
+    expect(payouts.request('w1', 20_000).ok).toBe(true);
+  });
+
+  it('lets the day total reach the limit and refuses going past it', () => {
+    requested('w1', 3_000);
+    expect(payouts.request('w1', 1_900).ok).toBe(true);
+    expect(payouts.request('w1', 101)).toMatchObject({
+      ok: false,
+      error: { code: 'PAYOUT_LIMIT_EXCEEDED', limit: 5_000, requested: 101 },
+    });
+    expect(payouts.request('w1', 100).ok).toBe(true);
+  });
+
+  it('refuses a single payout over the limit', () => {
+    expect(payouts.request('w1', 5_001)).toMatchObject({
+      ok: false,
+      error: { code: 'PAYOUT_LIMIT_EXCEEDED', limit: 5_000, requested: 5_001 },
+    });
+    expect(payouts.request('w1', 5_000).ok).toBe(true);
+  });
+
+  it('reserves nothing and creates no payout when refused', () => {
+    requested('w1', 4_000);
+    expect(payouts.request('w1', 1_001)).toMatchObject({
+      error: { code: 'PAYOUT_LIMIT_EXCEEDED' },
+    });
+    expect(balance('w1')).toBe(16_000);
+    expect(payouts.listOpen()).toHaveLength(1);
+    expect(requested('w1', 1_000)).toBe('po_2');
+  });
+
+  it('starts a new allowance at midnight UTC', () => {
+    at('2025-07-01T23:59:59.999Z');
+    requested('w1', 5_000);
+    expect(payouts.request('w1', 100)).toMatchObject({
+      ok: false,
+      error: { code: 'PAYOUT_LIMIT_EXCEEDED' },
+    });
+    at('2025-07-02T00:00:00Z');
+    expect(payouts.request('w1', 5_000).ok).toBe(true);
+  });
+
+  it('gives each wallet its own allowance', () => {
+    requested('w2', 5_000);
+    expect(payouts.request('w1', 5_000).ok).toBe(true);
+  });
+
+  it('does not count cancelled payouts', () => {
+    const id = requested('w1', 5_000);
+    payouts.cancel(id);
+    expect(payouts.request('w1', 5_000).ok).toBe(true);
+  });
+
+  it('counts paid and failed payouts, and a retried payout once', () => {
+    const paid = requested('w1', 2_000);
+    payouts.approve(paid);
+    payouts.startProcessing(paid);
+    payouts.markPaid(paid);
+    const failed = requested('w1', 2_000);
+    payouts.approve(failed);
+    payouts.startProcessing(failed);
+    payouts.markFailed(failed);
+    expect(payouts.request('w1', 1_001)).toMatchObject({
+      error: { code: 'PAYOUT_LIMIT_EXCEEDED' },
+    });
+    payouts.retry(failed);
+    expect(payouts.request('w1', 1_001)).toMatchObject({
+      error: { code: 'PAYOUT_LIMIT_EXCEEDED' },
+    });
+    expect(payouts.request('w1', 1_000).ok).toBe(true);
+  });
+
+  it('checks the limit before the wallet balance', () => {
+    wallets.open('poor');
+    wallets.deposit('poor', 100);
+    expect(payouts.request('poor', 6_000)).toMatchObject({
+      ok: false,
+      error: { code: 'PAYOUT_LIMIT_EXCEEDED' },
+    });
+    expect(payouts.request('poor', 4_000)).toMatchObject({
+      ok: false,
+      error: { code: 'INSUFFICIENT_FUNDS' },
+    });
+  });
+});
