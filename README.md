@@ -15,6 +15,8 @@ does no I/O; callers own persistence and transport.
   Each context has its own set of allowed categories
   (`ALLOWED_CATEGORIES`, `listAllowedCategories(context)`).
   `createRecords` creates a batch all-or-nothing.
+  A category not allowed for the record's context is rejected at creation, and
+  `list(context)` only returns records whose category is allowed for it.
 - **Wallets** hold an available balance. `withdraw` returns
   `INSUFFICIENT_FUNDS` rather than going negative.
 - **Ledger** entries are append-only credits and debits; balances are derived
