@@ -83,13 +83,12 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
 
   /** Total of the wallet's payouts requested on the same UTC day as `at`, cancelled ones excluded. */
   const requestedOnDay = (walletId: string, at: Date): number => {
-    const day = utcDay(at);
     let total = 0;
     for (const payout of payouts.values()) {
       if (
         payout.walletId === walletId &&
         payout.status !== 'cancelled' &&
-        utcDay(payout.requestedAt) === day
+        sameUtcDay(payout.requestedAt, at)
       ) {
         total += payout.amount;
       }
@@ -173,7 +172,11 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   };
 }
 
-/** The UTC calendar day of `date`, as `YYYY-MM-DD`. */
-function utcDay(date: Date): string {
-  return date.toISOString().slice(0, 10);
+/** Whether `a` and `b` fall on the same UTC calendar day. False if either is an invalid date. */
+function sameUtcDay(a: Date, b: Date): boolean {
+  return (
+    a.getUTCFullYear() === b.getUTCFullYear() &&
+    a.getUTCMonth() === b.getUTCMonth() &&
+    a.getUTCDate() === b.getUTCDate()
+  );
 }

@@ -226,6 +226,22 @@ describe('payout limit', () => {
     expect(payouts.request('w1', 5_000).ok).toBe(true);
   });
 
+  it('starts a new day on the same date in another month or year', () => {
+    const payouts = service(5_000);
+    at('2025-07-01T12:00:00Z');
+    requested(payouts, 'w1', 5_000);
+    at('2025-08-01T12:00:00Z');
+    expect(payouts.request('w1', 5_000).ok).toBe(true);
+    at('2026-08-01T12:00:00Z');
+    expect(payouts.request('w1', 5_000).ok).toBe(true);
+  });
+
+  it('returns a result rather than throwing when the clock gives an invalid date', () => {
+    const payouts = service(5_000);
+    at('not a date');
+    expect(payouts.request('w1', 5_000).ok).toBe(true);
+  });
+
   it('counts each wallet separately', () => {
     const payouts = service(5_000);
     requested(payouts, 'w1', 5_000);
