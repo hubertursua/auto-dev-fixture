@@ -7,6 +7,7 @@ import {
   type InsufficientFundsError,
   type InvalidAmountError,
   type InvalidTransitionError,
+  type PayoutLimitExceededError,
   type PayoutNotFoundError,
   type Result,
   type WalletNotFoundError,
@@ -17,12 +18,19 @@ import type { WalletStore } from '../wallet/wallet.js';
 import { isTerminal, transition, type Payout, type PayoutStatus } from './status.js';
 
 export type RequestPayoutError =
-  InvalidAmountError | BelowMinimumPayoutError | WalletNotFoundError | InsufficientFundsError;
+  | InvalidAmountError
+  | BelowMinimumPayoutError
+  | PayoutLimitExceededError
+  | WalletNotFoundError
+  | InsufficientFundsError;
 
 export type UpdatePayoutError = PayoutNotFoundError | InvalidTransitionError;
 
 export interface PayoutService {
-  /** Reserves `amount` from the wallet and creates a pending payout. */
+  /**
+   * Reserves `amount` from the wallet and creates a pending payout. Refused if it would take the
+   * wallet's payouts for the current UTC day over the configured `payoutLimit`.
+   */
   request(walletId: string, amount: number): Result<Payout, RequestPayoutError>;
   approve(payoutId: string): Result<Payout, UpdatePayoutError>;
   startProcessing(payoutId: string): Result<Payout, UpdatePayoutError>;
@@ -44,6 +52,11 @@ export interface PayoutServiceDeps {
   readonly ledger: Ledger;
   readonly config?: Config;
   readonly clock?: Clock;
+}
+
+/** The UTC calendar day of `date`, as `YYYY-MM-DD`. */
+function utcDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
 export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
@@ -71,6 +84,22 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
         throw new Error(`could not record payout ${payout.id}: ${entry.error.message}`);
       }
     }
+  };
+
+  /** Total of the wallet's non-cancelled payouts requested on the same UTC day as `now`. */
+  const requestedOnDay = (walletId: string, now: Date): number => {
+    const day = utcDay(now);
+    let total = 0;
+    for (const payout of payouts.values()) {
+      if (
+        payout.walletId === walletId &&
+        payout.status !== 'cancelled' &&
+        utcDay(payout.requestedAt) === day
+      ) {
+        total += payout.amount;
+      }
+    }
+    return total;
   };
 
   const move = (payoutId: string, to: PayoutStatus): Result<Payout, UpdatePayoutError> => {
@@ -106,11 +135,23 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
           requested: valid.value,
         });
       }
+      const now = clock();
+      if (config.payoutLimit !== undefined) {
+        const requestedToday = requestedOnDay(walletId, now);
+        if (requestedToday + valid.value > config.payoutLimit) {
+          return err({
+            code: 'PAYOUT_LIMIT_EXCEEDED',
+            message: `wallet ${walletId} has requested ${String(requestedToday)} today; ${String(valid.value)} more would exceed the daily limit of ${String(config.payoutLimit)}`,
+            limit: config.payoutLimit,
+            requested: valid.value,
+            requestedToday,
+          });
+        }
+      }
       const reserved = wallets.withdraw(walletId, valid.value);
       if (!reserved.ok) {
         return reserved;
       }
-      const now = clock();
       const payout: Payout = Object.freeze({
         id: nextId(),
         walletId,
