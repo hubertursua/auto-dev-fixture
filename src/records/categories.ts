@@ -15,6 +15,11 @@ export function isRecordContext(value: string): value is RecordContext {
   return (RECORD_CONTEXTS as readonly string[]).includes(value);
 }
 
+/** Whether `category` is one of the categories allowed for `context`. Matching is exact. */
+export function isAllowedCategory(context: RecordContext, category: string): boolean {
+  return ALLOWED_CATEGORIES[context].includes(category);
+}
+
 /** The categories accepted for `context`, in display order. */
 export function listAllowedCategories(context: RecordContext): readonly string[] {
   return ALLOWED_CATEGORIES[context];

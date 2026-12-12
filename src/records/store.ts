@@ -1,7 +1,7 @@
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { defaultConfig, type Config } from '../config.js';
 import { err, ok, type InvalidPageError, type Result } from '../errors.js';
-import { isRecordContext, type RecordContext } from './categories.js';
+import { isAllowedCategory, isRecordContext, type RecordContext } from './categories.js';
 
 export interface RecordInput {
   readonly context: RecordContext;
@@ -36,6 +36,10 @@ export interface RecordStore {
   /** Creates every record or, if any input is invalid, none of them. */
   createRecords(inputs: readonly RecordInput[]): readonly PaymentRecord[];
   get(id: string): PaymentRecord | undefined;
+  /**
+   * Lists the records in `context`, leaving out any whose category isn't
+   * allowed for that context. `total` counts only the listed records.
+   */
   list(
     context: RecordContext,
     options?: PageOptions,
@@ -53,6 +57,9 @@ function assertComplete(input: RecordInput): void {
   }
   if (typeof input.category !== 'string' || input.category.trim() === '') {
     throw new Error('category is required');
+  }
+  if (!isAllowedCategory(input.context, input.category)) {
+    throw new Error(`category "${input.category}" is not allowed for ${input.context} records`);
   }
   if (typeof input.reference !== 'string' || input.reference.trim() === '') {
     throw new Error('reference is required');
@@ -111,7 +118,9 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
           pageSize,
         });
       }
-      const matching = [...records.values()].filter((record) => record.context === context);
+      const matching = [...records.values()].filter(
+        (record) => record.context === context && isAllowedCategory(context, record.category),
+      );
       const start = (page - 1) * pageSize;
       return ok({
         items: matching.slice(start, start + pageSize),
