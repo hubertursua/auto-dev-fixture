@@ -23,11 +23,18 @@ export interface LedgerOptions {
   /**
    * Starting balance per account, in minor units (may be negative), e.g. for
    * accounts migrated from another system. An account's balance starts from
-   * this figure instead of 0 and entries move it from there. Opening balances
-   * are not entries: they do not appear in `entries()`.
+   * this figure instead of 0 and entries move it from there.
+   *
+   * Each non-zero opening balance is posted as the ledger's first entries, in
+   * the object's key order, with the description {@link OPENING_BALANCE_DESCRIPTION}:
+   * a credit for a positive balance, a debit for a negative one. A zero
+   * opening balance posts nothing, since an entry amount must be positive.
    */
   readonly openingBalances?: Readonly<Record<string, number>>;
 }
+
+/** Description of the entries posted for `openingBalances`. */
+export const OPENING_BALANCE_DESCRIPTION = 'Opening balance';
 
 export function createLedger(options: LedgerOptions = {}): Ledger {
   const clock = options.clock ?? systemClock;
@@ -35,7 +42,7 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
   const posted: LedgerEntry[] = [];
   const opening = readOpeningBalances(options.openingBalances);
 
-  return {
+  const ledger: Ledger = {
     append(input) {
       const amount = validateAmount(input.amount);
       if (!amount.ok) {
@@ -61,12 +68,30 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
     },
 
     balance(account) {
-      return (opening.get(account) ?? 0) + balanceOf(posted, account);
+      return balanceOf(posted, account);
     },
   };
+
+  for (const [account, balance] of opening) {
+    if (balance === 0) {
+      continue;
+    }
+    // Cannot fail: the balance is a non-zero safe integer, so its magnitude is a valid amount.
+    ledger.append({
+      account,
+      direction: balance > 0 ? 'credit' : 'debit',
+      amount: Math.abs(balance),
+      description: OPENING_BALANCE_DESCRIPTION,
+    });
+  }
+
+  return ledger;
 }
 
-/** Copies the opening balances, throwing if any is not a safe integer. */
+/**
+ * Copies the opening balances, throwing if any is not a safe integer. All are
+ * checked before any is posted, so a bad one leaves nothing half-applied.
+ */
 function readOpeningBalances(
   balances: Readonly<Record<string, number>> | undefined,
 ): ReadonlyMap<string, number> {

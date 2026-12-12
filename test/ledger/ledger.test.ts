@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLedger } from '../../src/ledger/ledger.js';
+import { createLedger, OPENING_BALANCE_DESCRIPTION } from '../../src/ledger/ledger.js';
 
 const postedAt = new Date('2025-03-01T12:00:00Z');
 const clock = () => postedAt;
@@ -83,21 +83,45 @@ describe('ledger', () => {
       expect(ledger.balance('c')).toBe(0);
     });
 
-    it('does not record opening balances as entries', () => {
-      const ledger = createLedger({ clock, openingBalances: { a: 1_000 } });
-      expect(ledger.entries()).toHaveLength(0);
-      const first = ledger.append({
-        account: 'a',
-        direction: 'credit',
-        amount: 1,
-        description: '',
-      });
-      expect(first).toMatchObject({ ok: true, value: { id: 'ent_1', sequence: 1 } });
+    it('posts each opening balance as an entry, credits for positive and debits for negative', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000, b: -250 } });
+      expect(ledger.entries()).toEqual([
+        {
+          id: 'ent_1',
+          sequence: 1,
+          account: 'a',
+          direction: 'credit',
+          amount: 1_000,
+          description: OPENING_BALANCE_DESCRIPTION,
+          postedAt,
+        },
+        {
+          id: 'ent_2',
+          sequence: 2,
+          account: 'b',
+          direction: 'debit',
+          amount: 250,
+          description: OPENING_BALANCE_DESCRIPTION,
+          postedAt,
+        },
+      ]);
     });
 
-    it('accepts a zero opening balance', () => {
-      const ledger = createLedger({ clock, openingBalances: { a: 0 } });
+    it('posts later entries after the opening balances', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000 } });
+      const next = ledger.append({ account: 'a', direction: 'debit', amount: 1, description: '' });
+      expect(next).toMatchObject({ ok: true, value: { id: 'ent_2', sequence: 2 } });
+      expect(ledger.entries('a').map((e) => e.description)).toEqual([
+        OPENING_BALANCE_DESCRIPTION,
+        '',
+      ]);
+    });
+
+    it('posts no entry for a zero opening balance', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 0, b: 5 } });
       expect(ledger.balance('a')).toBe(0);
+      expect(ledger.entries('a')).toHaveLength(0);
+      expect(ledger.entries()).toHaveLength(1);
     });
 
     it('is not affected by later changes to the options object', () => {
