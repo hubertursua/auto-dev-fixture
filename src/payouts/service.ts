@@ -156,6 +156,11 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
           status: current.status,
         });
       }
+      // Refund first: it is the step that can fail (a missing wallet), and failing here changes nothing.
+      const refund = wallets.deposit(current.walletId, current.amount);
+      if (!refund.ok) {
+        throw new Error(`could not refund payout ${current.id}: ${refund.error.message}`);
+      }
       const entry = ledger.append({
         account: current.walletId,
         direction: 'credit',
@@ -164,10 +169,6 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       });
       if (!entry.ok) {
         throw new Error(`could not record return of payout ${current.id}: ${entry.error.message}`);
-      }
-      const refund = wallets.deposit(current.walletId, current.amount);
-      if (!refund.ok) {
-        throw new Error(`could not refund payout ${current.id}: ${refund.error.message}`);
       }
       const now = clock();
       const updated: Payout = Object.freeze({ ...current, updatedAt: now, returnedAt: now });
