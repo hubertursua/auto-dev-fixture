@@ -55,5 +55,5 @@ export type { Wallet, WalletStore } from './wallet/wallet.js';
 
 export { balanceOf, balancesByAccount, netTotal, signedAmount } from './ledger/balance.js';
 export type { EntryDirection, LedgerEntry } from './ledger/balance.js';
-export { createLedger } from './ledger/ledger.js';
+export { OPENING_BALANCE_DESCRIPTION, createLedger } from './ledger/ledger.js';
 export type { EntryInput, Ledger, LedgerOptions } from './ledger/ledger.js';

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createLedger } from '../../src/ledger/ledger.js';
+import { balancesByAccount } from '../../src/ledger/balance.js';
+import { createLedger, OPENING_BALANCE_DESCRIPTION } from '../../src/ledger/ledger.js';
 
 const postedAt = new Date('2025-03-01T12:00:00Z');
 const clock = () => postedAt;
@@ -85,16 +86,55 @@ describe('ledger', () => {
       expect(ledger.balance('c')).toBe(50);
     });
 
-    it('does not record opening balances as entries', () => {
+    it('posts each opening balance as an entry', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000, b: -250 } });
+      expect(ledger.entries()).toEqual([
+        {
+          id: 'ent_1',
+          sequence: 1,
+          account: 'a',
+          direction: 'credit',
+          amount: 1_000,
+          description: OPENING_BALANCE_DESCRIPTION,
+          postedAt,
+        },
+        {
+          id: 'ent_2',
+          sequence: 2,
+          account: 'b',
+          direction: 'debit',
+          amount: 250,
+          description: OPENING_BALANCE_DESCRIPTION,
+          postedAt,
+        },
+      ]);
+      expect(Object.isFrozen(ledger.entries()[0])).toBe(true);
+    });
+
+    it('posts opening balances before later entries', () => {
       const ledger = createLedger({ clock, openingBalances: { a: 1_000 } });
-      expect(ledger.entries()).toHaveLength(0);
-      const first = ledger.append({
-        account: 'a',
-        direction: 'credit',
-        amount: 1,
-        description: '',
-      });
-      expect(first).toMatchObject({ ok: true, value: { id: 'ent_1', sequence: 1 } });
+      const next = ledger.append({ account: 'a', direction: 'debit', amount: 1, description: '' });
+      expect(next).toMatchObject({ ok: true, value: { id: 'ent_2', sequence: 2 } });
+      expect(ledger.entries('a').map((e) => e.description)).toEqual([
+        OPENING_BALANCE_DESCRIPTION,
+        '',
+      ]);
+    });
+
+    it('posts no entry for a zero opening balance', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 0, b: 5 } });
+      expect(ledger.entries().map((e) => e.account)).toEqual(['b']);
+      expect(ledger.balance('a')).toBe(0);
+    });
+
+    it('keeps the balance and entries in agreement', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000, b: -250 } });
+      expect(balancesByAccount(ledger.entries())).toEqual(
+        new Map([
+          ['a', 1_000],
+          ['b', -250],
+        ]),
+      );
     });
 
     it('ignores changes the caller makes to the object afterwards', () => {
@@ -102,12 +142,14 @@ describe('ledger', () => {
       const ledger = createLedger({ clock, openingBalances });
       openingBalances.a = 5;
       openingBalances.b = 7;
+      expect(ledger.entries()).toHaveLength(1);
       expect(ledger.balance('a')).toBe(1_000);
       expect(ledger.balance('b')).toBe(0);
     });
 
     it('does not treat inherited object properties as accounts', () => {
       const ledger = createLedger({ clock, openingBalances: { a: 1 } });
+      expect(ledger.entries().map((e) => e.account)).toEqual(['a']);
       expect(ledger.balance('toString')).toBe(0);
       expect(ledger.balance('constructor')).toBe(0);
     });
