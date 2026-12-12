@@ -12,6 +12,11 @@ describe('config', () => {
     expect(config.maxPageSize).toBe(defaultConfig.maxPageSize);
   });
 
+  it('has no payout limit by default and accepts one as an override', () => {
+    expect(defaultConfig.payoutLimit).toBeUndefined();
+    expect(withOverrides({ payoutLimit: 5_000 }).payoutLimit).toBe(5_000);
+  });
+
   it('leaves the defaults untouched', () => {
     withOverrides({ maxPageSize: 1 });
     expect(defaultConfig.maxPageSize).toBe(100);
