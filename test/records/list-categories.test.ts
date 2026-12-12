@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Categories from '../../src/records/categories.js';
-import type { RecordContext } from '../../src/records/categories.js';
+import { ALLOWED_CATEGORIES, type RecordContext } from '../../src/records/categories.js';
 import { createRecordStore, type RecordInput } from '../../src/records/store.js';
 
 // Creation rejects disallowed categories, so a stored record can only carry
@@ -30,9 +30,11 @@ const refund = (category: string, reference: string): RecordInput => ({
 });
 
 describe('list leaves out records whose category is not allowed', () => {
+  // Start from the real lists, widened so records with a since-disallowed
+  // category can be stored; each test then narrows them back.
   beforeEach(() => {
-    allowed.refund = ['duplicate', 'requested_by_customer', 'not_received', 'goods', 'shipping'];
-    allowed.invoice = ['goods', 'services', 'fee'];
+    allowed.refund = [...ALLOWED_CATEGORIES.refund, 'goods', 'shipping'];
+    allowed.invoice = [...ALLOWED_CATEGORIES.invoice, 'fee'];
   });
 
   const seeded = () => {
@@ -44,7 +46,7 @@ describe('list leaves out records whose category is not allowed', () => {
       refund('not_received', 'RF-4'),
       refund('requested_by_customer', 'RF-5'),
     ]);
-    allowed.refund = ['duplicate', 'requested_by_customer', 'not_received'];
+    allowed.refund = [...ALLOWED_CATEGORIES.refund];
     return store;
   };
 
@@ -74,7 +76,7 @@ describe('list leaves out records whose category is not allowed', () => {
     const store = createRecordStore({ clock });
     allowed.refund = ['Duplicate'];
     store.createRecord(refund('Duplicate', 'RF-1'));
-    allowed.refund = ['duplicate'];
+    allowed.refund = [...ALLOWED_CATEGORIES.refund];
     expect(store.list('refund')).toMatchObject({ ok: true, value: { total: 0 } });
   });
 
@@ -84,7 +86,7 @@ describe('list leaves out records whose category is not allowed', () => {
       { context: 'invoice', category: 'services', amount: 100, reference: 'INV-1' },
       { context: 'invoice', category: 'fee', amount: 100, reference: 'INV-2' },
     ]);
-    allowed.invoice = ['goods', 'services'];
+    allowed.invoice = [...ALLOWED_CATEGORIES.invoice];
     const result = store.list('invoice');
     expect(result.ok && result.value.items.map((r) => r.reference)).toEqual(['INV-1']);
   });
