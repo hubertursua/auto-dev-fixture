@@ -86,6 +86,13 @@ describe('createRecord', () => {
     },
   );
 
+  it('escapes the rejected category in the error message', () => {
+    const store = createRecordStore({ clock });
+    expect(() => store.createRecord({ ...invoice, category: 'goods\nfake' })).toThrow(
+      'category "goods\\nfake" is not allowed for invoice',
+    );
+  });
+
   it('throws for an unknown context', () => {
     const store = createRecordStore({ clock });
     const input = { ...invoice, context: 'payout' } as unknown as RecordInput;

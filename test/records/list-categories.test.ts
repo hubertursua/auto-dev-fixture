@@ -27,10 +27,11 @@ const refund = (category: string, reference: string): RecordInput => ({
 
 /** Creates the refunds while invoice categories are allowed, then disallows them. */
 const storeWith = (inputs: readonly RecordInput[]) => {
+  const allowedLength = refundCategories.length;
   refundCategories.push('goods', 'shipping');
   const store = createRecordStore({ clock });
   store.createRecords(inputs);
-  refundCategories.splice(refundCategories.indexOf('goods'));
+  refundCategories.length = allowedLength;
   return store;
 };
 
