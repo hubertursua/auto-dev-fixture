@@ -25,7 +25,8 @@ export interface LedgerOptions {
    * accounts carried over from another system. When the ledger is created, each
    * non-zero balance is posted as an entry described as `Opening balance`: a
    * credit for a positive balance, a debit for a negative one. A zero balance
-   * posts nothing. Entries are posted in the object's key order.
+   * posts nothing. Entries are posted in the object's key order, which in
+   * JavaScript puts integer-like keys (such as `'100'`) first, in numeric order.
    *
    * Throws if a balance is not a safe integer.
    */
