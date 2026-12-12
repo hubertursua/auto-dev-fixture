@@ -148,8 +148,8 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       return [...payouts.values()].filter((payout) => !isTerminal(payout.status));
     },
 
-    listByWallet(walletId, options = {}) {
-      const { status } = options;
+    listByWallet(walletId, options) {
+      const status = options?.status;
       return [...payouts.values()].filter(
         (payout) =>
           payout.walletId === walletId && (status === undefined || payout.status === status),
