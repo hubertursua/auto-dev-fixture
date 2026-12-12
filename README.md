@@ -34,6 +34,12 @@ does no I/O; callers own persistence and transport.
   `paid` and `cancelled` are terminal: once a payout reaches either, its status
   never changes again. Disallowed moves return `INVALID_TRANSITION`.
 
+- **The books balance.** For every wallet, the money deposited into it equals
+  its available balance, plus the amounts its open payouts (`pending`,
+  `approved`, `processing`, `failed`) have reserved, plus what its ledger
+  account shows as paid out (debits minus credits). Every operation keeps this
+  true; money never appears or disappears.
+
 - **Expiry windows** (`validateExpiry`) take an `issuedAt` and an `expiresAt`
   (a `Date` or an ISO 8601 string); `expiresAt` must be after `issuedAt`.
 - **Configuration** lives in `src/config.ts`: `defaultConfig` plus
