@@ -154,6 +154,12 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
           status: current.status,
         });
       }
+      // Refund first: the ledger is append-only, so a credit must not be posted for a refund
+      // that didn't happen. The amount was validated on request, so the append can't fail.
+      const refund = wallets.deposit(current.walletId, current.amount);
+      if (!refund.ok) {
+        throw new Error(`could not refund payout ${current.id}: ${refund.error.message}`);
+      }
       const entry = ledger.append({
         account: current.walletId,
         direction: 'credit',
@@ -162,10 +168,6 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       });
       if (!entry.ok) {
         throw new Error(`could not record return of payout ${current.id}: ${entry.error.message}`);
-      }
-      const refund = wallets.deposit(current.walletId, current.amount);
-      if (!refund.ok) {
-        throw new Error(`could not refund payout ${current.id}: ${refund.error.message}`);
       }
       const now = clock();
       const updated: Payout = Object.freeze({ ...current, returnedAt: now, updatedAt: now });

@@ -227,6 +227,23 @@ describe('payout service', () => {
       });
     });
 
+    it('posts no ledger credit when the wallet refund fails', () => {
+      let refuseDeposits = false;
+      const flaky: WalletStore = {
+        ...wallets,
+        deposit: (walletId, amount) =>
+          refuseDeposits
+            ? { ok: false, error: { code: 'WALLET_NOT_FOUND', message: 'gone', walletId } }
+            : wallets.deposit(walletId, amount),
+      };
+      payouts = createPayoutService({ wallets: flaky, ledger, clock });
+      const id = paid(2_500);
+      refuseDeposits = true;
+      expect(() => payouts.markReturned(id)).toThrow(`could not refund payout ${id}`);
+      expect(ledger.entries('w1')).toHaveLength(1);
+      expect(payouts.get(id)?.returnedAt).toBeUndefined();
+    });
+
     it('still refuses to cancel a returned payout', () => {
       const id = paid(2_500);
       payouts.markReturned(id);
