@@ -62,6 +62,30 @@ describe('createRecord', () => {
     expect(store.get('rec_1')).toBeUndefined();
   });
 
+  it.each([
+    ['refund', 'goods'],
+    ['refund', 'shipping'],
+    ['invoice', 'duplicate'],
+    ['adjustment', 'services'],
+  ] as const)('throws when a %s record has the category %s', (context, category) => {
+    const store = createRecordStore({ clock });
+    expect(() => store.createRecord({ ...invoice, context, category })).toThrow(
+      `category "${category}" is not allowed for ${context}`,
+    );
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.createRecord(invoice).id).toBe('rec_1');
+  });
+
+  it.each(['Duplicate', ' duplicate', 'duplicate '])(
+    'matches categories exactly, rejecting %j',
+    (category) => {
+      const store = createRecordStore({ clock });
+      expect(() => store.createRecord({ ...invoice, context: 'refund', category })).toThrow(
+        'is not allowed for refund',
+      );
+    },
+  );
+
   it('throws for an unknown context', () => {
     const store = createRecordStore({ clock });
     const input = { ...invoice, context: 'payout' } as unknown as RecordInput;
@@ -88,6 +112,22 @@ describe('createRecords', () => {
   it('creates nothing when one input is incomplete', () => {
     const store = createRecordStore({ clock });
     expect(() => store.createRecords([invoice, { ...invoice, reference: '' }])).toThrow();
+    expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
+  it('creates nothing when one input has a category not allowed for its context', () => {
+    const store = createRecordStore({ clock });
+    const refund: RecordInput = {
+      context: 'refund',
+      category: 'duplicate',
+      amount: 900,
+      reference: 'RF-7',
+    };
+    expect(() =>
+      store.createRecords([refund, invoice, { ...refund, category: 'goods', reference: 'RF-8' }]),
+    ).toThrow('category "goods" is not allowed for refund');
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.list('refund')).toMatchObject({ ok: true, value: { total: 0 } });
     expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
   });
 });
