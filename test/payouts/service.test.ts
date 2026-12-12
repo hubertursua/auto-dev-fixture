@@ -138,4 +138,123 @@ describe('payout service', () => {
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
   });
+
+  describe('when the bank returns a payout', () => {
+    const returnedAt = new Date('2025-07-03T09:30:00Z');
+    let now: Date;
+
+    beforeEach(() => {
+      now = requestedAt;
+      payouts = createPayoutService({ wallets, ledger, clock: () => now });
+    });
+
+    const paid = (amount: number): string => {
+      const id = requested(amount);
+      payouts.approve(id);
+      payouts.startProcessing(id);
+      payouts.markPaid(id);
+      return id;
+    };
+
+    /** Deposited = available + reserved by open payouts + paid out per the ledger. */
+    const booksTotal = (): number =>
+      balance() +
+      payouts.listOpen().reduce((sum, payout) => sum + payout.amount, 0) -
+      ledger.balance('w1');
+
+    it('keeps the payout paid, returns the money to the wallet and credits the ledger', () => {
+      const id = paid(2_500);
+      expect(payouts.get(id)).not.toHaveProperty('returnedAt');
+      now = returnedAt;
+
+      const expected = {
+        id,
+        walletId: 'w1',
+        amount: 2_500,
+        status: 'paid',
+        requestedAt,
+        updatedAt: returnedAt,
+        returnedAt,
+      };
+      expect(payouts.markReturned(id)).toEqual({ ok: true, value: expected });
+      expect(payouts.get(id)).toEqual(expected);
+      expect(balance()).toBe(10_000);
+      expect(ledger.entries('w1')).toMatchObject([
+        { direction: 'debit', amount: 2_500, description: `payout ${id}` },
+        { direction: 'credit', amount: 2_500, description: `return of payout ${id}` },
+      ]);
+      expect(ledger.balance('w1')).toBe(0);
+    });
+
+    it('keeps the books balanced', () => {
+      const returned = paid(2_500);
+      paid(1_000);
+      requested(500);
+      expect(booksTotal()).toBe(10_000);
+      payouts.markReturned(returned);
+      expect(booksTotal()).toBe(10_000);
+    });
+
+    it('returns a payout only once', () => {
+      const id = paid(2_500);
+      now = returnedAt;
+      payouts.markReturned(id);
+      now = new Date('2025-07-04T00:00:00Z');
+
+      expect(payouts.markReturned(id)).toMatchObject({
+        ok: false,
+        error: { code: 'NOT_RETURNABLE', payoutId: id, status: 'paid' },
+      });
+      expect(balance()).toBe(10_000);
+      expect(ledger.entries('w1')).toHaveLength(2);
+      expect(payouts.get(id)).toMatchObject({ returnedAt, updatedAt: returnedAt });
+    });
+
+    it.each([
+      ['pending', (id: string) => id],
+      ['approved', (id: string) => (payouts.approve(id), id)],
+      ['processing', (id: string) => (payouts.approve(id), payouts.startProcessing(id), id)],
+      [
+        'failed',
+        (id: string) => (
+          payouts.approve(id),
+          payouts.startProcessing(id),
+          payouts.markFailed(id),
+          id
+        ),
+      ],
+      ['cancelled', (id: string) => (payouts.cancel(id), id)],
+    ])('refuses a %s payout and changes nothing', (status, setUp) => {
+      const id = setUp(requested(1_000));
+      const before = payouts.get(id);
+      const walletBefore = balance();
+
+      expect(payouts.markReturned(id)).toMatchObject({
+        ok: false,
+        error: { code: 'NOT_RETURNABLE', payoutId: id, status },
+      });
+      expect(payouts.get(id)).toBe(before);
+      expect(balance()).toBe(walletBefore);
+      expect(ledger.entries()).toHaveLength(0);
+    });
+
+    it('reports an unknown payout', () => {
+      expect(payouts.markReturned('po_404')).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_NOT_FOUND', payoutId: 'po_404' },
+      });
+    });
+
+    it('still refuses to cancel a paid payout, returned or not', () => {
+      const id = paid(2_500);
+      const refused = {
+        ok: false,
+        error: { code: 'INVALID_TRANSITION', from: 'paid', to: 'cancelled' },
+      };
+      expect(payouts.cancel(id)).toMatchObject(refused);
+      payouts.markReturned(id);
+      expect(payouts.cancel(id)).toMatchObject(refused);
+      expect(balance()).toBe(10_000);
+    });
+  });
 });
