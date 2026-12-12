@@ -52,7 +52,7 @@ export interface PayoutLimitExceededError extends LibraryError<'PAYOUT_LIMIT_EXC
   /** The configured daily limit per wallet. */
   readonly limit: number;
   readonly requested: number;
-  /** What the wallet had already requested that UTC day, excluding cancelled payouts. */
+  /** What the wallet had already requested that UTC day, excluding payouts cancelled before being paid. */
   readonly requestedToday: number;
 }
 

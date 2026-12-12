@@ -11,7 +11,7 @@ export interface Config {
   readonly minPayoutAmount: number;
   /**
    * Most a wallet may request in payouts per UTC day, in minor units.
-   * Cancelled payouts do not count. No limit when unset.
+   * Payouts cancelled before being paid do not count. No limit when unset.
    */
   readonly payoutLimit?: number;
 }

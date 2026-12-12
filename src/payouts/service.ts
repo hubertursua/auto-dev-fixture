@@ -65,6 +65,8 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
   const clock = deps.clock ?? systemClock;
   const nextId = sequentialIds('po');
   const payouts = new Map<string, Payout>();
+  /** Payouts that reached `paid`: their money left, so they count toward the daily limit even if later cancelled. */
+  const paidIds = new Set<string>();
 
   const settle = (payout: Payout, to: PayoutStatus): void => {
     if (to === 'cancelled') {
@@ -83,17 +85,18 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       if (!entry.ok) {
         throw new Error(`could not record payout ${payout.id}: ${entry.error.message}`);
       }
+      paidIds.add(payout.id);
     }
   };
 
-  /** Total the wallet has requested on the UTC day of `now`, excluding cancelled payouts. */
+  /** Total the wallet has requested on the UTC day of `now`, excluding payouts cancelled before being paid. */
   const requestedOnDay = (walletId: string, now: Date): number => {
     const day = utcDay(now);
     let total = 0;
     for (const payout of payouts.values()) {
       if (
         payout.walletId === walletId &&
-        payout.status !== 'cancelled' &&
+        (payout.status !== 'cancelled' || paidIds.has(payout.id)) &&
         utcDay(payout.requestedAt) === day
       ) {
         total += payout.amount;
@@ -137,6 +140,10 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       }
       const now = clock();
       if (config.payoutLimit !== undefined) {
+        const wallet = wallets.get(walletId);
+        if (!wallet.ok) {
+          return wallet;
+        }
         const requestedToday = requestedOnDay(walletId, now);
         if (requestedToday + valid.value > config.payoutLimit) {
           return err({

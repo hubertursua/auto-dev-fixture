@@ -234,6 +234,27 @@ describe('payout service', () => {
       });
     });
 
+    it('keeps counting a payout that was paid and then cancelled', () => {
+      const service = limited(5_000);
+      const first = service.request('w1', 5_000);
+      if (!first.ok) throw new Error(first.error.message);
+      service.approve(first.value.id);
+      service.startProcessing(first.value.id);
+      service.markPaid(first.value.id);
+      service.cancel(first.value.id);
+      expect(service.request('w1', 100)).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_LIMIT_EXCEEDED', requestedToday: 5_000 },
+      });
+    });
+
+    it('reports an unknown wallet rather than the limit', () => {
+      expect(limited(5_000).request('missing', 6_000)).toMatchObject({
+        ok: false,
+        error: { code: 'WALLET_NOT_FOUND', walletId: 'missing' },
+      });
+    });
+
     it('reports the limit before the wallet balance', () => {
       expect(limited(5_000).request('w1', 20_000)).toMatchObject({
         ok: false,

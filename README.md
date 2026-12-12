@@ -24,7 +24,7 @@ does no I/O; callers own persistence and transport.
   When `payoutLimit` is configured, a wallet may request at most that much
   (in minor units) per UTC day; a request that would go over it returns
   `PAYOUT_LIMIT_EXCEEDED` with the `limit`, the `requested` amount and what the
-  wallet has `requestedToday`. Cancelled payouts don't count. Unset means no
+  wallet has `requestedToday`. Payouts cancelled before being paid don't count. Unset means no
   limit.
 
   | Status       | Can move to                    |
