@@ -128,6 +128,122 @@ describe('payout service', () => {
     });
   });
 
+  describe('markReturned', () => {
+    const returnedAt = new Date('2025-07-03T09:00:00Z');
+
+    const paid = (amount: number): string => {
+      const id = requested(amount);
+      payouts.approve(id);
+      payouts.startProcessing(id);
+      payouts.markPaid(id);
+      return id;
+    };
+
+    it('refunds the wallet, credits the ledger and keeps the payout paid', () => {
+      let now = requestedAt;
+      payouts = createPayoutService({ wallets, ledger, clock: () => now });
+      const id = paid(2_500);
+      expect(balance()).toBe(7_500);
+      now = returnedAt;
+      expect(payouts.markReturned(id)).toEqual({
+        ok: true,
+        value: {
+          id,
+          walletId: 'w1',
+          amount: 2_500,
+          status: 'paid',
+          requestedAt,
+          updatedAt: returnedAt,
+          returnedAt,
+        },
+      });
+      expect(payouts.get(id)).toMatchObject({ status: 'paid', returnedAt });
+      expect(balance()).toBe(10_000);
+      expect(ledger.entries('w1')).toMatchObject([
+        { direction: 'debit', amount: 2_500, description: `payout ${id}` },
+        { direction: 'credit', amount: 2_500, description: `payout ${id} returned` },
+      ]);
+      expect(ledger.balance('w1')).toBe(0);
+    });
+
+    it('returns a payout only once', () => {
+      const id = paid(2_500);
+      expect(payouts.markReturned(id).ok).toBe(true);
+      expect(payouts.markReturned(id)).toMatchObject({
+        ok: false,
+        error: { code: 'NOT_RETURNABLE', payoutId: id, status: 'paid' },
+      });
+      expect(balance()).toBe(10_000);
+      expect(ledger.entries('w1')).toHaveLength(2);
+    });
+
+    it('refuses a payout that has not been paid and leaves it as it was', () => {
+      const pending = requested(1_000);
+      const approved = requested(1_000);
+      payouts.approve(approved);
+      const processing = requested(1_000);
+      payouts.approve(processing);
+      payouts.startProcessing(processing);
+      const failed = requested(1_000);
+      payouts.approve(failed);
+      payouts.startProcessing(failed);
+      payouts.markFailed(failed);
+      const cancelled = requested(1_000);
+      payouts.cancel(cancelled);
+
+      const cases = [
+        [pending, 'pending'],
+        [approved, 'approved'],
+        [processing, 'processing'],
+        [failed, 'failed'],
+        [cancelled, 'cancelled'],
+      ] as const;
+      for (const [id, status] of cases) {
+        const before = payouts.get(id);
+        expect(payouts.markReturned(id)).toMatchObject({
+          ok: false,
+          error: { code: 'NOT_RETURNABLE', payoutId: id, status },
+        });
+        expect(payouts.get(id)).toBe(before);
+      }
+      expect(balance()).toBe(6_000);
+      expect(ledger.entries()).toHaveLength(0);
+    });
+
+    it('reports an unknown payout', () => {
+      expect(payouts.markReturned('po_404')).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_NOT_FOUND', payoutId: 'po_404' },
+      });
+    });
+
+    it('keeps a returned payout closed', () => {
+      const id = paid(1_000);
+      payouts.markReturned(id);
+      expect(payouts.listOpen()).toEqual([]);
+      expect(payouts.cancel(id)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_TRANSITION', from: 'paid', to: 'cancelled' },
+      });
+      expect(balance()).toBe(10_000);
+    });
+
+    it('keeps the books balanced', () => {
+      const returned = paid(2_000);
+      paid(1_500);
+      const open = requested(500);
+      payouts.markReturned(returned);
+      const reserved = payouts
+        .listOpen()
+        .filter((p) => p.walletId === 'w1')
+        .reduce((sum, p) => sum + p.amount, 0);
+      const paidOut = -ledger.balance('w1');
+      expect(payouts.get(open)?.status).toBe('pending');
+      expect(balance() + reserved + paidOut).toBe(10_000);
+      expect(paidOut).toBe(1_500);
+    });
+  });
+
   it('lists only payouts that are still open', () => {
     const paid = requested(500);
     const cancelled = requested(500);
