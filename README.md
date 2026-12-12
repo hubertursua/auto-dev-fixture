@@ -18,7 +18,11 @@ does no I/O; callers own persistence and transport.
 - **Wallets** hold an available balance. `withdraw` returns
   `INSUFFICIENT_FUNDS` rather than going negative.
 - **Ledger** entries are append-only credits and debits; balances are derived
-  from the entries.
+  from the entries. `createLedger({ openingBalances })` takes each account's
+  starting balance (in minor units, may be negative) and posts it as the
+  ledger's first entries: a credit for a positive balance, a debit for a
+  negative one, described as `opening balance`. A balance that isn't a safe
+  integer makes `createLedger` throw.
 - **Payouts** move money out of a wallet. Requesting one reserves the amount;
   cancelling returns it; paying records a debit in the ledger.
 
