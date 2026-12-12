@@ -26,7 +26,7 @@ const NEXT_STATUSES: Readonly<Record<PayoutStatus, readonly PayoutStatus[]>> = {
   pending: ['approved', 'cancelled'],
   approved: ['processing', 'cancelled'],
   processing: ['paid', 'failed'],
-  paid: ['cancelled'],
+  paid: [],
   failed: ['pending', 'cancelled'],
   cancelled: [],
 };
