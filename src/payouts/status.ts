@@ -19,6 +19,8 @@ export interface Payout {
   readonly status: PayoutStatus;
   readonly requestedAt: Date;
   readonly updatedAt: Date;
+  /** When the bank sent a paid payout back. Absent until then; the payout stays `paid`. */
+  readonly returnedAt?: Date;
 }
 
 /** For each status, the statuses a payout may move to next. */
