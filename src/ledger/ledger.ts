@@ -77,7 +77,14 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
       if (!amount.ok) {
         return amount;
       }
-      return ok(post({ ...input, amount: amount.value }));
+      return ok(
+        post({
+          account: input.account,
+          direction: input.direction,
+          amount: amount.value,
+          description: input.description,
+        }),
+      );
     },
 
     entries(account) {

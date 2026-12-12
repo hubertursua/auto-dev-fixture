@@ -60,6 +60,29 @@ describe('ledger', () => {
     expect(ledger.entries()).toHaveLength(1);
   });
 
+  it('reads entry fields through getters', () => {
+    class Input {
+      get account() {
+        return 'a';
+      }
+      get direction() {
+        return 'credit' as const;
+      }
+      get amount() {
+        return 25;
+      }
+      get description() {
+        return 'via getters';
+      }
+    }
+    const ledger = createLedger({ clock });
+    expect(ledger.append(new Input())).toMatchObject({
+      ok: true,
+      value: { account: 'a', direction: 'credit', amount: 25, description: 'via getters' },
+    });
+    expect(ledger.balance('a')).toBe(25);
+  });
+
   it('reports the balance from its entries', () => {
     const ledger = createLedger({ clock });
     ledger.append({ account: 'a', direction: 'credit', amount: 500, description: '' });
