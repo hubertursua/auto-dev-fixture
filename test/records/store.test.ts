@@ -62,6 +62,20 @@ describe('createRecord', () => {
     expect(store.get('rec_1')).toBeUndefined();
   });
 
+  it.each([
+    ['a category from another context', 'refund', 'goods'],
+    ['a category from another context', 'invoice', 'duplicate'],
+    ['an unknown category', 'adjustment', 'bonus'],
+    ['a category in a different case', 'refund', 'Duplicate'],
+  ] as const)('throws for %s (%s: %s) and stores nothing', (_case, context, category) => {
+    const store = createRecordStore({ clock });
+    expect(() => store.createRecord({ ...invoice, context, category })).toThrow(
+      `category is not allowed for ${context}`,
+    );
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.list(context)).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
   it('throws for an unknown context', () => {
     const store = createRecordStore({ clock });
     const input = { ...invoice, context: 'payout' } as unknown as RecordInput;
@@ -89,6 +103,22 @@ describe('createRecords', () => {
     const store = createRecordStore({ clock });
     expect(() => store.createRecords([invoice, { ...invoice, reference: '' }])).toThrow();
     expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
+  it('creates nothing when one input has a category not allowed for its context', () => {
+    const store = createRecordStore({ clock });
+    const refundGoods: RecordInput = {
+      context: 'refund',
+      category: 'goods',
+      amount: 900,
+      reference: 'RF-8',
+    };
+    expect(() => store.createRecords([invoice, refundGoods])).toThrow(
+      'category is not allowed for refund',
+    );
+    expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+    expect(store.list('refund')).toMatchObject({ ok: true, value: { total: 0 } });
+    expect(store.createRecord(invoice).id).toBe('rec_1');
   });
 });
 
