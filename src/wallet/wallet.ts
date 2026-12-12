@@ -81,7 +81,7 @@ export function createWalletStore(): WalletStore {
       if (valid.value > balance) {
         return err({
           code: 'INSUFFICIENT_FUNDS',
-          message: `wallet ${walletId} has ${String(balance)} available, ${String(valid.value)} requested`,
+          message: `wallet ${walletId} cannot cover ${String(valid.value)}: only ${String(balance)} available`,
           available: balance,
           requested: valid.value,
         });
