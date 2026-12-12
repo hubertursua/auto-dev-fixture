@@ -136,6 +136,10 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       const now = clock();
       const limit = config.payoutLimit;
       if (limit !== undefined && requestedOn(walletId, utcDay(now)) + valid.value > limit) {
+        const wallet = wallets.get(walletId);
+        if (!wallet.ok) {
+          return wallet;
+        }
         return err({
           code: 'PAYOUT_LIMIT_EXCEEDED',
           message: `payouts from wallet ${walletId} are limited to ${String(limit)} per day`,

@@ -177,6 +177,13 @@ describe('payout service', () => {
         error: { code: 'BELOW_MINIMUM_PAYOUT' },
       });
     });
+
+    it('reports an unknown wallet rather than the limit', () => {
+      expect(request('missing', 6_000)).toMatchObject({
+        ok: false,
+        error: { code: 'WALLET_NOT_FOUND', walletId: 'missing' },
+      });
+    });
   });
 
   it('records a debit in the ledger once paid', () => {
