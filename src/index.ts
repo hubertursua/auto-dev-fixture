@@ -40,6 +40,7 @@ export { PAYOUT_STATUSES, canTransition, isTerminal, transition } from './payout
 export type { Payout, PayoutStatus } from './payouts/status.js';
 export { createPayoutService } from './payouts/service.js';
 export type {
+  PayoutListOptions,
   PayoutService,
   PayoutServiceDeps,
   RequestPayoutError,
