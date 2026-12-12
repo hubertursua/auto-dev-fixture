@@ -217,6 +217,18 @@ describe('payout service', () => {
       });
     });
 
+    it('changes nothing when the refund cannot be made', () => {
+      const id = paidOut(2_500);
+      const before = payouts.get(id);
+      wallets.deposit = (walletId) => ({
+        ok: false,
+        error: { code: 'WALLET_NOT_FOUND', message: 'gone', walletId },
+      });
+      expect(() => payouts.markReturned(id)).toThrow(`could not refund payout ${id}`);
+      expect(ledger.entries('w1')).toHaveLength(1);
+      expect(payouts.get(id)).toBe(before);
+    });
+
     it('leaves a returned payout terminal', () => {
       const id = paidOut(2_500);
       payouts.markReturned(id);
