@@ -156,6 +156,17 @@ describe('ledger', () => {
       expect(ledger.entries()).toHaveLength(1);
     });
 
+    it('uses up no id or sequence when it fails', () => {
+      const ledger = createLedger({ clock });
+      ledger.append({ account: 'a', direction: 'credit', amount: 100, description: '' });
+      ledger.reverse('ent_1');
+      ledger.reverse('ent_99');
+      ledger.reverse('ent_1');
+      ledger.reverse('ent_2');
+      const next = ledger.append({ account: 'a', direction: 'credit', amount: 1, description: '' });
+      expect(next).toMatchObject({ ok: true, value: { id: 'ent_3', sequence: 3 } });
+    });
+
     it('treats an appended entry described as a reversal as an ordinary entry', () => {
       const ledger = createLedger({ clock });
       ledger.append({ account: 'a', direction: 'credit', amount: 100, description: '' });
