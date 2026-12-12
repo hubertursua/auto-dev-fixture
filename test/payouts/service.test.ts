@@ -191,6 +191,13 @@ describe('payout service', () => {
       expect(limited.retry(failed)).toMatchObject({ ok: true, value: { status: 'pending' } });
     });
 
+    it('reports an unknown wallet rather than the limit', () => {
+      expect(limited.request('missing', 6_000)).toMatchObject({
+        ok: false,
+        error: { code: 'WALLET_NOT_FOUND', walletId: 'missing' },
+      });
+    });
+
     it('checks the limit before the wallet balance', () => {
       const strict = createPayoutService({
         wallets,
