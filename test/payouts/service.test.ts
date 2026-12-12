@@ -138,4 +138,73 @@ describe('payout service', () => {
     payouts.cancel(cancelled);
     expect(payouts.listOpen().map((p) => p.id)).toEqual([open]);
   });
+
+  describe('listByWallet', () => {
+    const ids = (list: readonly { id: string }[]): string[] => list.map((p) => p.id);
+
+    beforeEach(() => {
+      wallets.open('w2');
+      wallets.deposit('w2', 10_000);
+    });
+
+    it('lists every payout from the wallet, whatever its status, oldest first', () => {
+      const first = requested(500);
+      const other = payouts.request('w2', 500);
+      if (!other.ok) throw new Error(other.error.message);
+      const paid = requested(600);
+      const cancelled = requested(700);
+      payouts.approve(paid);
+      payouts.startProcessing(paid);
+      payouts.markPaid(paid);
+      payouts.cancel(cancelled);
+      // Moving the oldest payout after newer ones were requested keeps its place.
+      payouts.approve(first);
+
+      const list = payouts.listByWallet('w1');
+      expect(ids(list)).toEqual([first, paid, cancelled]);
+      expect(list.map((p) => p.status)).toEqual(['approved', 'paid', 'cancelled']);
+      expect(list[0]).toBe(payouts.get(first));
+      expect(ids(payouts.listByWallet('w2'))).toEqual([other.value.id]);
+    });
+
+    it('narrows the list to payouts currently in the given status', () => {
+      const approved = requested(500);
+      const pending = requested(500);
+      const retried = requested(500);
+      const failed = requested(500);
+      payouts.approve(approved);
+      for (const id of [retried, failed]) {
+        payouts.approve(id);
+        payouts.startProcessing(id);
+        payouts.markFailed(id);
+      }
+      payouts.retry(retried);
+      payouts.request('w2', 500);
+
+      expect(ids(payouts.listByWallet('w1', { status: 'pending' }))).toEqual([pending, retried]);
+      expect(ids(payouts.listByWallet('w1', { status: 'approved' }))).toEqual([approved]);
+      expect(ids(payouts.listByWallet('w1', { status: 'failed' }))).toEqual([failed]);
+      expect(payouts.listByWallet('w1', { status: 'paid' })).toEqual([]);
+      expect(ids(payouts.listByWallet('w1', {}))).toEqual([approved, pending, retried, failed]);
+    });
+
+    it('returns an empty list for a wallet with no payouts or that does not exist', () => {
+      requested(500);
+      expect(payouts.request('w2', 10_001).ok).toBe(false);
+      expect(payouts.listByWallet('w2')).toEqual([]);
+      expect(payouts.listByWallet('missing')).toEqual([]);
+      expect(payouts.listByWallet('missing', { status: 'pending' })).toEqual([]);
+    });
+
+    it('returns a new array on every call', () => {
+      const id = requested(500);
+      const first = payouts.listByWallet('w1');
+      (first as unknown[]).length = 0;
+      (first as unknown[]).push({ id: 'po_fake' });
+      const second = payouts.listByWallet('w1');
+      expect(ids(second)).toEqual([id]);
+      expect(second).not.toBe(payouts.listByWallet('w1'));
+      expect(payouts.listByWallet('missing')).not.toBe(payouts.listByWallet('missing'));
+    });
+  });
 });
