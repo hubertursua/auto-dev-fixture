@@ -160,9 +160,10 @@ describe('payout service', () => {
       wallets.deposit('w2', 10_000);
       const first = requested(500);
       const other = payouts.request('w2', 500);
+      if (!other.ok) throw new Error(other.error.message);
       const second = requested(500);
       expect(ids(payouts.listByWallet('w1'))).toEqual([first, second]);
-      expect(ids(payouts.listByWallet('w2'))).toEqual([other.ok ? other.value.id : '']);
+      expect(ids(payouts.listByWallet('w2'))).toEqual([other.value.id]);
     });
 
     it('narrows to the payouts currently in the given status', () => {
