@@ -120,6 +120,11 @@ describe('ledger opening balances', () => {
     expect(ledger.balance('d')).toBe(0);
   });
 
+  it('posts integer-like account keys first, in ascending order', () => {
+    const ledger = createLedger({ clock, openingBalances: { cash: 10, '200': 5, '100': 7 } });
+    expect(ledger.entries().map((e) => e.account)).toEqual(['100', '200', 'cash']);
+  });
+
   it('includes opening balances in entries(account) and the balance helpers', () => {
     const ledger = createLedger({ clock, openingBalances: { a: 500, b: -200 } });
     ledger.append({ account: 'a', direction: 'debit', amount: 100, description: '' });
