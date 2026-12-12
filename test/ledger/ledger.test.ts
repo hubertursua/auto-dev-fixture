@@ -67,3 +67,117 @@ describe('ledger', () => {
     expect(ledger.balance('b')).toBe(0);
   });
 });
+
+describe('ledger reverse', () => {
+  const later = new Date('2025-03-02T09:30:00Z');
+
+  it('appends the opposite entry, posted with the clock at reversal time, and returns it', () => {
+    let now = postedAt;
+    const ledger = createLedger({ clock: () => now });
+    ledger.append({ account: 'a', direction: 'credit', amount: 100, description: 'top up' });
+    now = later;
+    expect(ledger.reverse('ent_1')).toEqual({
+      ok: true,
+      value: {
+        id: 'ent_2',
+        sequence: 2,
+        account: 'a',
+        direction: 'debit',
+        amount: 100,
+        description: 'reversal of ent_1',
+        postedAt: later,
+      },
+    });
+    expect(ledger.entries()).toHaveLength(2);
+    expect(ledger.balance('a')).toBe(0);
+  });
+
+  it('reverses a debit with a credit, posting after entries in between', () => {
+    const ledger = createLedger({ clock });
+    ledger.append({ account: 'a', direction: 'debit', amount: 30, description: 'fee' });
+    ledger.append({ account: 'b', direction: 'credit', amount: 5, description: 'other' });
+    const result = ledger.reverse('ent_1');
+    expect(result).toMatchObject({
+      ok: true,
+      value: { id: 'ent_3', sequence: 3, account: 'a', direction: 'credit', amount: 30 },
+    });
+    expect(ledger.entries().at(-1)).toBe(result.ok ? result.value : undefined);
+    expect(Object.isFrozen(ledger.entries()[2])).toBe(true);
+    expect(ledger.balance('a')).toBe(0);
+    expect(ledger.balance('b')).toBe(5);
+  });
+
+  it('leaves the original entry as it is', () => {
+    const ledger = createLedger({ clock });
+    const original = ledger.append({
+      account: 'a',
+      direction: 'credit',
+      amount: 100,
+      description: 'top up',
+    });
+    const before = original.ok ? { ...original.value } : undefined;
+    ledger.reverse('ent_1');
+    expect(ledger.entries()[0]).toBe(original.ok ? original.value : undefined);
+    expect(ledger.entries()[0]).toEqual(before);
+  });
+
+  it('reverses an entry only once', () => {
+    const ledger = createLedger({ clock });
+    ledger.append({ account: 'a', direction: 'credit', amount: 100, description: '' });
+    ledger.reverse('ent_1');
+    expect(ledger.reverse('ent_1')).toEqual({
+      ok: false,
+      error: {
+        code: 'ALREADY_REVERSED',
+        message: 'entry ent_1 has already been reversed',
+        entryId: 'ent_1',
+      },
+    });
+    expect(ledger.entries()).toHaveLength(2);
+  });
+
+  it('does not reverse a reversal', () => {
+    const ledger = createLedger({ clock });
+    ledger.append({ account: 'a', direction: 'credit', amount: 100, description: '' });
+    ledger.reverse('ent_1');
+    expect(ledger.reverse('ent_2')).toEqual({
+      ok: false,
+      error: {
+        code: 'CANNOT_REVERSE_REVERSAL',
+        message: 'entry ent_2 is a reversal and cannot be reversed',
+        entryId: 'ent_2',
+      },
+    });
+    expect(ledger.entries()).toHaveLength(2);
+  });
+
+  it('treats an appended entry described as a reversal as an ordinary entry', () => {
+    const ledger = createLedger({ clock });
+    ledger.append({ account: 'a', direction: 'credit', amount: 100, description: '' });
+    ledger.append({
+      account: 'a',
+      direction: 'debit',
+      amount: 100,
+      description: 'reversal of ent_1',
+    });
+    expect(ledger.reverse('ent_2')).toMatchObject({ ok: true, value: { id: 'ent_3' } });
+    expect(ledger.reverse('ent_1')).toMatchObject({ ok: true, value: { id: 'ent_4' } });
+  });
+
+  it('rejects an id the ledger does not have', () => {
+    const empty = createLedger({ clock });
+    expect(empty.reverse('ent_1')).toEqual({
+      ok: false,
+      error: { code: 'ENTRY_NOT_FOUND', message: 'entry ent_1 does not exist', entryId: 'ent_1' },
+    });
+    expect(empty.entries()).toHaveLength(0);
+
+    const ledger = createLedger({ clock });
+    ledger.append({ account: 'a', direction: 'credit', amount: 100, description: '' });
+    expect(ledger.reverse('ent_99')).toMatchObject({
+      ok: false,
+      error: { code: 'ENTRY_NOT_FOUND', entryId: 'ent_99' },
+    });
+    expect(ledger.entries()).toHaveLength(1);
+  });
+});
