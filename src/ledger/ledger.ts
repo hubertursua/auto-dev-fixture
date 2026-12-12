@@ -27,6 +27,9 @@ export interface LedgerOptions {
    * Balance each account starts from, in minor units (may be negative). Each
    * non-zero balance is posted as the ledger's first entries: a credit, or a
    * debit of its absolute value, described as `OPENING_BALANCE_DESCRIPTION`.
+   * They are posted in the object's key order, so integer-like account names
+   * ('42') come first, in ascending order. These entries have no balancing
+   * contra entry, so `netTotal` of the ledger is the sum of the opening balances.
    * A value that isn't a safe integer throws.
    */
   readonly openingBalances?: Readonly<Record<string, number>>;
@@ -77,7 +80,14 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
       if (!amount.ok) {
         return amount;
       }
-      return ok(post({ ...input, amount: amount.value }));
+      return ok(
+        post({
+          account: input.account,
+          direction: input.direction,
+          amount: amount.value,
+          description: input.description,
+        }),
+      );
     },
 
     entries(account) {

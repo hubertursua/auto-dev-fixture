@@ -125,6 +125,11 @@ describe('ledger opening balances', () => {
     expect(netTotal(entries)).toBe(400);
   });
 
+  it('posts opening balances in object key order', () => {
+    const ledger = createLedger({ clock, openingBalances: { b: 1, '42': 2, a: 3 } });
+    expect(ledger.entries().map((e) => e.account)).toEqual(['42', 'b', 'a']);
+  });
+
   it('posts no entry for a zero opening balance', () => {
     const ledger = createLedger({ clock, openingBalances: { a: 0, b: 5 } });
     expect(ledger.entries().map((e) => e.account)).toEqual(['b']);
