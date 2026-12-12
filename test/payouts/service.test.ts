@@ -187,6 +187,13 @@ describe('payout service', () => {
         error: { code: 'INSUFFICIENT_FUNDS' },
       });
     });
+
+    it('reports an unknown wallet rather than the limit', () => {
+      expect(limited(5_000).request('missing', 6_000)).toMatchObject({
+        ok: false,
+        error: { code: 'WALLET_NOT_FOUND', walletId: 'missing' },
+      });
+    });
   });
 
   it('passes wallet errors through without creating a payout', () => {

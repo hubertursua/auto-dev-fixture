@@ -54,9 +54,11 @@ export interface PayoutServiceDeps {
   readonly clock?: Clock;
 }
 
-/** The UTC calendar day of `date`, as `YYYY-MM-DD`. */
-function utcDay(date: Date): string {
-  return date.toISOString().slice(0, 10);
+const MS_PER_DAY = 86_400_000;
+
+/** The UTC calendar day of `date`, as a count of days since the Unix epoch. */
+function utcDay(date: Date): number {
+  return Math.floor(date.getTime() / MS_PER_DAY);
 }
 
 export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
@@ -137,6 +139,10 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       }
       const now = clock();
       if (config.payoutLimit !== undefined) {
+        const wallet = wallets.get(walletId);
+        if (!wallet.ok) {
+          return wallet;
+        }
         const requestedToday = requestedOnDay(walletId, now);
         if (requestedToday + valid.value > config.payoutLimit) {
           return err({
