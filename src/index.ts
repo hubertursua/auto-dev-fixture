@@ -9,6 +9,9 @@ export type {
   PayoutNotFoundError,
   BelowMinimumPayoutError,
   InvalidTransitionError,
+  EntryNotFoundError,
+  AlreadyReversedError,
+  CannotReverseReversalError,
   InvalidDateError,
   InvalidPageError,
 } from './errors.js';
@@ -57,4 +60,4 @@ export type { Wallet, WalletStore } from './wallet/wallet.js';
 export { balanceOf, balancesByAccount, netTotal, signedAmount } from './ledger/balance.js';
 export type { EntryDirection, LedgerEntry } from './ledger/balance.js';
 export { createLedger } from './ledger/ledger.js';
-export type { EntryInput, Ledger, LedgerOptions } from './ledger/ledger.js';
+export type { EntryInput, Ledger, LedgerOptions, ReverseEntryError } from './ledger/ledger.js';
