@@ -25,6 +25,8 @@ export interface LedgerOptions {
    * when it moves over from another system. Each non-zero balance is posted as
    * an `opening balance` entry when the ledger is created: a credit if
    * positive, a debit if negative. A balance that isn't a safe integer throws.
+   * Entries follow the object's property order, which puts integer-like
+   * account names first, in ascending order.
    */
   readonly openingBalances?: Readonly<Record<string, number>>;
 }
