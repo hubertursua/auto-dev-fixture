@@ -62,6 +62,41 @@ describe('createRecord', () => {
     expect(store.get('rec_1')).toBeUndefined();
   });
 
+  it('throws for a category from another context and stores nothing', () => {
+    const store = createRecordStore({ clock });
+    const input: RecordInput = {
+      context: 'refund',
+      category: 'goods',
+      amount: 900,
+      reference: 'RF-1',
+    };
+    expect(() => store.createRecord(input)).toThrow('category "goods" is not allowed for refund');
+    expect(store.get('rec_1')).toBeUndefined();
+    expect(store.createRecord({ ...invoice, category: 'goods' }).category).toBe('goods');
+  });
+
+  it('matches categories exactly', () => {
+    const store = createRecordStore({ clock });
+    const input: RecordInput = {
+      context: 'refund',
+      category: 'Duplicate',
+      amount: 900,
+      reference: 'RF-1',
+    };
+    expect(() => store.createRecord(input)).toThrow(
+      'category "Duplicate" is not allowed for refund',
+    );
+  });
+
+  it('accepts every allowed category for its context', () => {
+    const store = createRecordStore({ clock });
+    for (const context of RECORD_CONTEXTS) {
+      for (const category of ALLOWED_CATEGORIES[context]) {
+        expect(store.createRecord({ ...invoice, context, category }).category).toBe(category);
+      }
+    }
+  });
+
   it('throws for an unknown context', () => {
     const store = createRecordStore({ clock });
     const input = { ...invoice, context: 'payout' } as unknown as RecordInput;
@@ -89,6 +124,21 @@ describe('createRecords', () => {
     const store = createRecordStore({ clock });
     expect(() => store.createRecords([invoice, { ...invoice, reference: '' }])).toThrow();
     expect(store.list('invoice')).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
+  it('creates nothing when one category is not allowed for its context', () => {
+    const store = createRecordStore({ clock });
+    const refund: RecordInput = {
+      context: 'refund',
+      category: 'duplicate',
+      amount: 900,
+      reference: 'RF-1',
+    };
+    expect(() =>
+      store.createRecords([refund, { ...refund, category: 'shipping', reference: 'RF-2' }]),
+    ).toThrow('category "shipping" is not allowed for refund');
+    expect(store.list('refund')).toMatchObject({ ok: true, value: { total: 0 } });
+    expect(store.createRecord(refund).id).toBe('rec_1');
   });
 });
 
@@ -122,6 +172,25 @@ describe('list', () => {
   it('only lists records from the requested context', () => {
     const store = seeded(2);
     expect(store.list('adjustment')).toMatchObject({ ok: true, value: { total: 1 } });
+  });
+
+  it('only lists records whose category is allowed for the context', () => {
+    const store = createRecordStore({ clock });
+    const refund = (category: string, reference: string): RecordInput => ({
+      context: 'refund',
+      category,
+      amount: 900,
+      reference,
+    });
+    store.createRecord(refund('duplicate', 'RF-1'));
+    expect(() => store.createRecord(refund('goods', 'RF-2'))).toThrow();
+    store.createRecord(refund('not_received', 'RF-3'));
+    const result = store.list('refund');
+    expect(result).toMatchObject({ ok: true, value: { total: 2 } });
+    expect(result.ok && result.value.items.map((r) => [r.reference, r.category])).toEqual([
+      ['RF-1', 'duplicate'],
+      ['RF-3', 'not_received'],
+    ]);
   });
 
   it('accepts the maximum page size and rejects one more or page 0', () => {

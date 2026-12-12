@@ -13,7 +13,9 @@ does no I/O; callers own persistence and transport.
   error has a `code` and a `message`. See `src/errors.ts`.
 - **Records** are created in a context: `invoice`, `refund` or `adjustment`.
   Each context has its own set of allowed categories
-  (`ALLOWED_CATEGORIES`, `listAllowedCategories(context)`).
+  (`ALLOWED_CATEGORIES`, `listAllowedCategories(context)`); creating a record
+  with a category not allowed for its context throws, and `list(context)` only
+  returns records with allowed categories.
   `createRecords` creates a batch all-or-nothing.
 - **Wallets** hold an available balance. `withdraw` returns
   `INSUFFICIENT_FUNDS` rather than going negative.
