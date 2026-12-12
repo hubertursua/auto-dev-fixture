@@ -24,7 +24,9 @@ export interface LedgerOptions {
    * Balance each account starts with, in minor units (may be negative). Each
    * non-zero figure is posted when the ledger is created, before any other
    * entry: a credit for a positive balance, a debit for a negative one, with
-   * the description {@link OPENING_BALANCE_DESCRIPTION}.
+   * the description {@link OPENING_BALANCE_DESCRIPTION}. They are posted in
+   * the object's key order, which lists integer-like keys ("100") first, in
+   * ascending order, then the rest in insertion order.
    */
   readonly openingBalances?: Readonly<Record<string, number>>;
 }
