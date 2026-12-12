@@ -34,6 +34,11 @@ does no I/O; callers own persistence and transport.
   `paid` and `cancelled` are terminal: once a payout reaches either, its status
   never changes again. Disallowed moves return `INVALID_TRANSITION`.
 
+  When the bank sends a paid payout back, `markReturned` puts the amount back
+  in the wallet and records a matching credit in the ledger. The payout stays
+  `paid` and gets a `returnedAt` date. A payout can be returned only once, and
+  only if it is paid; otherwise `markReturned` returns `NOT_RETURNABLE`.
+
 - **The books balance.** For every wallet, the money deposited into it equals
   its available balance, plus the amounts its open payouts (`pending`,
   `approved`, `processing`, `failed`) have reserved, plus what its ledger
