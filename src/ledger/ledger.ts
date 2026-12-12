@@ -20,12 +20,56 @@ export interface Ledger {
 
 export interface LedgerOptions {
   readonly clock?: Clock;
+  /**
+   * Balance each account starts from, in minor units (may be negative), for
+   * accounts carried over from another system. Each non-zero balance is posted
+   * as the ledger's first entries, in key order: a credit for a positive
+   * balance, a debit for a negative one, described as `Opening balance`.
+   * Throws if any balance is not a safe integer.
+   */
+  readonly openingBalances?: Readonly<Record<string, number>>;
 }
+
+const OPENING_BALANCE_DESCRIPTION = 'Opening balance';
 
 export function createLedger(options: LedgerOptions = {}): Ledger {
   const clock = options.clock ?? systemClock;
   const nextId = sequentialIds('ent');
   const posted: LedgerEntry[] = [];
+
+  const openingBalances = Object.entries(options.openingBalances ?? {});
+  for (const [account, balance] of openingBalances) {
+    if (!Number.isSafeInteger(balance)) {
+      throw new Error(
+        `opening balance for account ${account} must be a safe integer, got ${String(balance)}`,
+      );
+    }
+  }
+
+  function post(input: EntryInput): LedgerEntry {
+    const entry: LedgerEntry = Object.freeze({
+      id: nextId(),
+      sequence: posted.length + 1,
+      account: input.account,
+      direction: input.direction,
+      amount: input.amount,
+      description: input.description,
+      postedAt: clock(),
+    });
+    posted.push(entry);
+    return entry;
+  }
+
+  for (const [account, balance] of openingBalances) {
+    if (balance !== 0) {
+      post({
+        account,
+        direction: balance > 0 ? 'credit' : 'debit',
+        amount: Math.abs(balance),
+        description: OPENING_BALANCE_DESCRIPTION,
+      });
+    }
+  }
 
   return {
     append(input) {
@@ -33,17 +77,7 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
       if (!amount.ok) {
         return amount;
       }
-      const entry: LedgerEntry = Object.freeze({
-        id: nextId(),
-        sequence: posted.length + 1,
-        account: input.account,
-        direction: input.direction,
-        amount: amount.value,
-        description: input.description,
-        postedAt: clock(),
-      });
-      posted.push(entry);
-      return ok(entry);
+      return ok(post({ ...input, amount: amount.value }));
     },
 
     entries(account) {
