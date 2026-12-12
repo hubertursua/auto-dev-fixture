@@ -96,6 +96,11 @@ describe('ledger opening balances', () => {
     expect(Object.isFrozen(ledger.entries()[0])).toBe(true);
   });
 
+  it('posts integer-like account ids first, as Object.entries orders them', () => {
+    const ledger = createLedger({ clock, openingBalances: { acme: 1, '200': 2, '100': 3 } });
+    expect(ledger.entries().map((e) => e.account)).toEqual(['100', '200', 'acme']);
+  });
+
   it('starts balances from the opening figure and lets later entries move them', () => {
     const ledger = createLedger({ clock, openingBalances: { acme: 1_000, bob: -300 } });
     expect(ledger.balance('acme')).toBe(1_000);

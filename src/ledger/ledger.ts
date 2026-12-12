@@ -23,8 +23,9 @@ export interface LedgerOptions {
   /**
    * Balance each account starts from, in minor units (may be negative). Each
    * non-zero balance is posted as an `Opening balance` entry when the ledger is
-   * created, in key order: a credit if positive, a debit if negative. Throws if
-   * a balance is not a safe integer.
+   * created, in `Object.entries` order (integer-like account ids first, in
+   * ascending order, then the rest as written): a credit if positive, a debit
+   * if negative. Throws if a balance is not a safe integer.
    */
   readonly openingBalances?: Readonly<Record<string, number>>;
 }
