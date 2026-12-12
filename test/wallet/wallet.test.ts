@@ -76,12 +76,39 @@ describe('wallet store', () => {
         ok: false,
         error: {
           code: 'INSUFFICIENT_FUNDS',
-          message: 'wallet w1 has 1000 available, 1001 requested',
+          message: 'wallet w1 cannot cover 1001: only 1000 available',
           available: 1_000,
           requested: 1_001,
         },
       });
       expect(wallets.get('w1')).toMatchObject({ value: { balance: 1_000 } });
+    });
+
+    it('says how much the wallet cannot cover and how much is available', () => {
+      wallets.deposit('w1', 200);
+      expect(wallets.withdraw('w1', 5_000)).toEqual({
+        ok: false,
+        error: {
+          code: 'INSUFFICIENT_FUNDS',
+          message: 'wallet w1 cannot cover 5000: only 1200 available',
+          available: 1_200,
+          requested: 5_000,
+        },
+      });
+      expect(wallets.get('w1')).toMatchObject({ value: { balance: 1_200 } });
+    });
+
+    it('reports only 0 available for an empty wallet', () => {
+      wallets.open('empty');
+      expect(wallets.withdraw('empty', 1)).toEqual({
+        ok: false,
+        error: {
+          code: 'INSUFFICIENT_FUNDS',
+          message: 'wallet empty cannot cover 1: only 0 available',
+          available: 0,
+          requested: 1,
+        },
+      });
     });
   });
 });
