@@ -20,12 +20,20 @@ export interface Ledger {
 
 export interface LedgerOptions {
   readonly clock?: Clock;
+  /**
+   * Starting balance per account, in minor units (may be negative), e.g. for
+   * accounts migrated from another system. An account's balance starts from
+   * this figure instead of 0 and entries move it from there. Opening balances
+   * are not entries: they do not appear in `entries()`.
+   */
+  readonly openingBalances?: Readonly<Record<string, number>>;
 }
 
 export function createLedger(options: LedgerOptions = {}): Ledger {
   const clock = options.clock ?? systemClock;
   const nextId = sequentialIds('ent');
   const posted: LedgerEntry[] = [];
+  const opening = readOpeningBalances(options.openingBalances);
 
   return {
     append(input) {
@@ -53,7 +61,23 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
     },
 
     balance(account) {
-      return balanceOf(posted, account);
+      return (opening.get(account) ?? 0) + balanceOf(posted, account);
     },
   };
+}
+
+/** Copies the opening balances, throwing if any is not a safe integer. */
+function readOpeningBalances(
+  balances: Readonly<Record<string, number>> | undefined,
+): ReadonlyMap<string, number> {
+  const opening = new Map<string, number>();
+  for (const [account, balance] of Object.entries(balances ?? {})) {
+    if (!Number.isSafeInteger(balance)) {
+      throw new Error(
+        `opening balance for account ${account} must be a safe integer number of minor units, got ${String(balance)}`,
+      );
+    }
+    opening.set(account, balance);
+  }
+  return opening;
 }

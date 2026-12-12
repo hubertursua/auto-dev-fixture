@@ -66,4 +66,63 @@ describe('ledger', () => {
     expect(ledger.balance('a')).toBe(380);
     expect(ledger.balance('b')).toBe(0);
   });
+
+  describe('opening balances', () => {
+    it('starts each account from its opening balance and moves it with entries', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000, b: -250 } });
+      expect(ledger.balance('a')).toBe(1_000);
+      expect(ledger.balance('b')).toBe(-250);
+      ledger.append({ account: 'a', direction: 'debit', amount: 300, description: '' });
+      ledger.append({ account: 'b', direction: 'credit', amount: 100, description: '' });
+      expect(ledger.balance('a')).toBe(700);
+      expect(ledger.balance('b')).toBe(-150);
+    });
+
+    it('leaves accounts without an opening balance at 0', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000 } });
+      expect(ledger.balance('c')).toBe(0);
+    });
+
+    it('does not record opening balances as entries', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 1_000 } });
+      expect(ledger.entries()).toHaveLength(0);
+      const first = ledger.append({
+        account: 'a',
+        direction: 'credit',
+        amount: 1,
+        description: '',
+      });
+      expect(first).toMatchObject({ ok: true, value: { id: 'ent_1', sequence: 1 } });
+    });
+
+    it('accepts a zero opening balance', () => {
+      const ledger = createLedger({ clock, openingBalances: { a: 0 } });
+      expect(ledger.balance('a')).toBe(0);
+    });
+
+    it('is not affected by later changes to the options object', () => {
+      const openingBalances: Record<string, number> = { a: 1_000 };
+      const ledger = createLedger({ clock, openingBalances });
+      openingBalances.a = 5;
+      openingBalances.b = 7;
+      expect(ledger.balance('a')).toBe(1_000);
+      expect(ledger.balance('b')).toBe(0);
+    });
+
+    it.each([1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
+      'throws for a non-safe-integer opening balance (%s)',
+      (balance) => {
+        expect(() => createLedger({ clock, openingBalances: { a: 10, b: balance } })).toThrow(
+          /opening balance for account b/,
+        );
+      },
+    );
+
+    it('throws for an opening balance that is not a number', () => {
+      const openingBalances = { a: '100' } as unknown as Record<string, number>;
+      expect(() => createLedger({ clock, openingBalances })).toThrow(
+        /opening balance for account a/,
+      );
+    });
+  });
 });
