@@ -136,7 +136,9 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
           requested: valid.value,
         });
       }
-      const now = clock();
+      // A copy, so a clock that mutates the Date it returns can't move `requestedAt`,
+      // which the daily limit is counted by.
+      const now = new Date(clock().getTime());
       const limit = config.payoutLimit;
       if (limit !== undefined) {
         const used = requestedOnDay(walletId, now);

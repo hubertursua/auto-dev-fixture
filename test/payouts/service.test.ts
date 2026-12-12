@@ -167,6 +167,56 @@ describe('payout service', () => {
       expect(service.request('w1', 2_000).ok).toBe(true);
     });
 
+    it('counts a payout on the day it was requested, not the day it last changed', () => {
+      const service = limited(5_000);
+      now = new Date('2025-07-01T12:00:00Z');
+      const id = service.request('w1', 5_000);
+      if (!id.ok) throw new Error(id.error.message);
+      now = new Date('2025-07-02T12:00:00Z');
+      service.approve(id.value.id);
+      service.startProcessing(id.value.id);
+      service.markFailed(id.value.id);
+      expect(service.request('w1', 5_000).ok).toBe(true);
+      expect(service.request('w1', 100)).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_LIMIT_EXCEEDED', used: 5_000 },
+      });
+    });
+
+    it('is not fooled by a clock that mutates the date it returns', () => {
+      const shared = new Date('2025-07-01T12:00:00Z');
+      const service = createPayoutService({
+        wallets,
+        ledger,
+        clock: () => shared,
+        config: withOverrides({ payoutLimit: 5_000 }),
+      });
+      expect(service.request('w1', 5_000).ok).toBe(true);
+      shared.setTime(Date.parse('2025-07-02T12:00:00Z'));
+      expect(service.request('w1', 5_000).ok).toBe(true);
+    });
+
+    it('lets a failed payout be retried when the day is already at the limit', () => {
+      const service = limited(5_000);
+      const id = service.request('w1', 5_000);
+      if (!id.ok) throw new Error(id.error.message);
+      service.approve(id.value.id);
+      service.startProcessing(id.value.id);
+      service.markFailed(id.value.id);
+      expect(service.retry(id.value.id)).toMatchObject({ ok: true, value: { status: 'pending' } });
+    });
+
+    it('reports the minimum before the limit, and the limit before an unknown wallet', () => {
+      expect(limited(50).request('w1', 99)).toMatchObject({
+        ok: false,
+        error: { code: 'BELOW_MINIMUM_PAYOUT' },
+      });
+      expect(limited(5_000).request('missing', 5_001)).toMatchObject({
+        ok: false,
+        error: { code: 'PAYOUT_LIMIT_EXCEEDED' },
+      });
+    });
+
     it('reports the limit before the wallet balance', () => {
       expect(limited(20_000).request('w1', 20_001)).toMatchObject({
         ok: false,
