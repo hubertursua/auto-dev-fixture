@@ -28,6 +28,30 @@ describe('ledger', () => {
     });
   });
 
+  it('appends a 0-amount entry, such as a waived fee, without moving the balance', () => {
+    const ledger = createLedger({ clock });
+    ledger.append({ account: 'a', direction: 'credit', amount: 100, description: 'top up' });
+    const waived = ledger.append({
+      account: 'a',
+      direction: 'debit',
+      amount: 0,
+      description: 'fee (waived)',
+    });
+    expect(waived).toMatchObject({ ok: true, value: { sequence: 2, amount: 0 } });
+    expect(ledger.entries('a')).toHaveLength(2);
+    expect(ledger.balance('a')).toBe(100);
+  });
+
+  it('rejects fractional and unsafe amounts without appending', () => {
+    const ledger = createLedger({ clock });
+    for (const amount of [1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(
+        ledger.append({ account: 'a', direction: 'credit', amount, description: '' }),
+      ).toMatchObject({ ok: false, error: { code: 'INVALID_AMOUNT', amount } });
+    }
+    expect(ledger.entries()).toHaveLength(0);
+  });
+
   it('rejects an invalid amount without appending', () => {
     const ledger = createLedger({ clock });
     const result = ledger.append({

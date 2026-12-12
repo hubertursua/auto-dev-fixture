@@ -46,7 +46,7 @@ export type {
   UpdatePayoutError,
 } from './payouts/service.js';
 
-export { validateAmount } from './validation/amount.js';
+export { validateAmount, validateLedgerAmount } from './validation/amount.js';
 export { isExpired, validateExpiry } from './validation/expiry.js';
 export type { ExpiryInput, ExpiryWindow } from './validation/expiry.js';
 

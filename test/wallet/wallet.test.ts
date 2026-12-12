@@ -67,6 +67,14 @@ describe('wallet store', () => {
       });
     });
 
+    it('rejects a 0 amount and leaves the balance alone', () => {
+      expect(wallets.withdraw('w1', 0)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_AMOUNT', amount: 0 },
+      });
+      expect(wallets.get('w1')).toMatchObject({ value: { balance: 1_000 } });
+    });
+
     it('allows withdrawing the whole balance', () => {
       expect(wallets.withdraw('w1', 1_000)).toEqual({ ok: true, value: { id: 'w1', balance: 0 } });
     });

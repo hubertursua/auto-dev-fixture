@@ -1,6 +1,6 @@
 import { sequentialIds, systemClock, type Clock } from '../clock.js';
 import { ok, type InvalidAmountError, type Result } from '../errors.js';
-import { validateAmount } from '../validation/amount.js';
+import { validateLedgerAmount } from '../validation/amount.js';
 import { balanceOf, type EntryDirection, type LedgerEntry } from './balance.js';
 
 export interface EntryInput {
@@ -29,7 +29,7 @@ export function createLedger(options: LedgerOptions = {}): Ledger {
 
   return {
     append(input) {
-      const amount = validateAmount(input.amount);
+      const amount = validateLedgerAmount(input.amount);
       if (!amount.ok) {
         return amount;
       }

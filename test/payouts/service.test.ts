@@ -69,6 +69,20 @@ describe('payout service', () => {
     expect(strict.request('w1', 1_000).ok).toBe(true);
   });
 
+  it('rejects a 0 amount even when the configured minimum is 0', () => {
+    const lenient = createPayoutService({
+      wallets,
+      ledger,
+      clock,
+      config: withOverrides({ minPayoutAmount: 0 }),
+    });
+    expect(lenient.request('w1', 0)).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_AMOUNT', amount: 0 },
+    });
+    expect(balance()).toBe(10_000);
+  });
+
   it('passes wallet errors through without creating a payout', () => {
     expect(payouts.request('w1', 10_001)).toMatchObject({
       ok: false,
