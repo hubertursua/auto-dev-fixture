@@ -149,8 +149,8 @@ export function createPayoutService(deps: PayoutServiceDeps): PayoutService {
       return [...payouts.values()].filter((payout) => !isTerminal(payout.status));
     },
 
-    listByWallet(walletId, options = {}) {
-      const { status } = options;
+    listByWallet(walletId, options) {
+      const status = options?.status;
       // Map iteration follows insertion order, and updating a payout keeps its place,
       // so this is request order.
       return [...payouts.values()].filter(
