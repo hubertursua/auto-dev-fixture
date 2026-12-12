@@ -1,4 +1,7 @@
-/** Library-wide settings. Every field has a default in {@link defaultConfig}. */
+/**
+ * Library-wide settings. Every required field has a default in {@link defaultConfig};
+ * optional fields are off when unset.
+ */
 export interface Config {
   /** Page size used by list operations when the caller does not pass one. */
   readonly defaultPageSize: number;

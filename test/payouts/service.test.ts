@@ -256,4 +256,11 @@ describe('payout service daily limit', () => {
       error: { code: 'PAYOUT_LIMIT_EXCEEDED' },
     });
   });
+
+  it('reports an unknown wallet rather than the limit', () => {
+    expect(payouts.request('missing', 6_000)).toMatchObject({
+      ok: false,
+      error: { code: 'WALLET_NOT_FOUND', walletId: 'missing' },
+    });
+  });
 });
