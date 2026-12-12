@@ -55,14 +55,14 @@ function assertComplete(input: RecordInput): void {
   if (typeof input.category !== 'string' || input.category.trim() === '') {
     throw new Error('category is required');
   }
-  if (!listAllowedCategories(input.context).includes(input.category)) {
-    throw new Error(`category "${input.category}" is not allowed for ${input.context}`);
-  }
   if (typeof input.reference !== 'string' || input.reference.trim() === '') {
     throw new Error('reference is required');
   }
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0) {
     throw new Error('amount must be a positive integer');
+  }
+  if (!listAllowedCategories(input.context).includes(input.category)) {
+    throw new Error(`category "${input.category}" is not allowed for ${input.context}`);
   }
 }
 
@@ -115,7 +115,7 @@ export function createRecordStore(options: RecordStoreOptions = {}): RecordStore
           pageSize,
         });
       }
-      const allowed = listAllowedCategories(context);
+      const allowed = isRecordContext(context) ? listAllowedCategories(context) : [];
       const matching = [...records.values()].filter(
         (record) => record.context === context && allowed.includes(record.category),
       );

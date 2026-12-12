@@ -5,6 +5,7 @@ import {
   RECORD_CONTEXTS,
   isRecordContext,
   listAllowedCategories,
+  type RecordContext,
 } from '../../src/records/categories.js';
 import { createRecordStore, type RecordInput } from '../../src/records/store.js';
 
@@ -75,6 +76,12 @@ describe('createRecord', () => {
     );
     expect(store.get('rec_1')).toBeUndefined();
     expect(store.list(context)).toMatchObject({ ok: true, value: { total: 0 } });
+  });
+
+  it('reports a missing reference before a disallowed category', () => {
+    const store = createRecordStore({ clock });
+    const input: RecordInput = { ...invoice, context: 'refund', category: 'goods', reference: '' };
+    expect(() => store.createRecord(input)).toThrow('reference is required');
   });
 
   it('accepts every allowed category for each context', () => {
@@ -162,6 +169,12 @@ describe('list', () => {
   it('only lists records from the requested context', () => {
     const store = seeded(2);
     expect(store.list('adjustment')).toMatchObject({ ok: true, value: { total: 1 } });
+  });
+
+  it('returns an empty page for an unknown context', () => {
+    const store = seeded(2);
+    const context = 'payout' as unknown as RecordContext;
+    expect(store.list(context)).toMatchObject({ ok: true, value: { total: 0, items: [] } });
   });
 
   it('accepts the maximum page size and rejects one more or page 0', () => {
